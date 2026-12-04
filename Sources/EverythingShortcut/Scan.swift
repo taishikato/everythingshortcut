@@ -28,6 +28,7 @@ struct ScanStats: Sendable {
     let candidatesBeforeOcclusion: Int
     let candidates: Int
     let droppedStatusItems: [StatusItemDuplicate]
+    let coveringWindows: [WindowInfo]
 
     var nodesRead: Int { apps.reduce(0) { $0 + $1.nodesRead } }
 }
@@ -46,18 +47,17 @@ struct Scanner: Sendable {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), Float(timeout / .seconds(1)))
     }
 
-    /// Snapshot the window stack, plan from it, fan out one probe per app, then apply occlusion
-    /// against the same snapshot. `running` comes from NSWorkspace on the main actor.
+    /// Plan from the window snapshot, fan out one probe per app, then apply occlusion against the
+    /// same snapshot. `running`, `snapshot` and `displays` are read on the main actor at the trigger.
     ///
-    /// `@concurrent` keeps this off the caller's actor, so the main thread only sends the trigger
-    /// and receives the result. Cancellation reaches every probe through `Task.isCancelled`.
-    /// Returns by `scanBudget + axMessagingTimeout` (see `AppProbe`).
+    /// `@concurrent` keeps this off the caller's actor, so the main thread only sends the trigger,
+    /// hit-tests the badge points under windows that pass clicks, and receives the result.
+    /// Cancellation reaches every probe through `Task.isCancelled`. Returns by
+    /// `scanBudget + axMessagingTimeout` (see `AppProbe`), plus those hit tests.
     @concurrent
-    func scan(_ running: RunningApps) async -> ScanReport {
+    func scan(_ running: RunningApps, snapshot: WindowSnapshot, displays: [Display]) async -> ScanReport {
         let start = ContinuousClock.now
         let deadline = start + config.scanBudget
-        let snapshot = Desktop.windowSnapshot()
-        let displays = Desktop.displays()
         let selfPID = Desktop.selfPID
         let plan = ScanPlan.make(snapshot: snapshot, displays: displays, running: running, selfPID: selfPID)
         let config = config
@@ -72,13 +72,19 @@ struct Scanner: Sendable {
         }
         .sorted { $0.stats.pid < $1.stats.pid }
         let found = harvests.flatMap(\.candidates)
-        let visible = Visibility.filter(found, snapshot: snapshot, displays: displays, selfPID: selfPID, controlCenter: running.controlCenter)
+        let points = Visibility.pointsToHitTest(found, snapshot: snapshot, displays: displays, selfPID: selfPID)
+        var clickTargets: [GlobalPoint: WindowID] = [:]
+        if !points.isEmpty, !Task.isCancelled {
+            clickTargets = await Desktop.clickTargets(at: points, displays: displays)
+        }
+        let visible = Visibility.filter(found, snapshot: snapshot, displays: displays, selfPID: selfPID, controlCenter: running.controlCenter, clickTargets: clickTargets)
         let stats = ScanStats(
             duration: ContinuousClock.now - start,
             apps: harvests.map(\.stats),
             candidatesBeforeOcclusion: found.count,
             candidates: visible.candidates.count,
-            droppedStatusItems: visible.droppedStatusItems
+            droppedStatusItems: visible.droppedStatusItems,
+            coveringWindows: visible.candidates.isEmpty ? snapshot.covering(displays: displays, selfPID: selfPID) : []
         )
         return ScanReport(candidates: visible.candidates, stats: stats)
     }

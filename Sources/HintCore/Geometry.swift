@@ -83,6 +83,16 @@ public struct AppKitRect: Hashable, Sendable {
     }
 }
 
+public struct AppKitPoint: Hashable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
 /// The only conversion between global display space and AppKit space in the codebase.
 /// `primaryDisplayHeight` is the height of the display whose global origin is (0, 0).
 extension GlobalRect {
@@ -92,6 +102,12 @@ extension GlobalRect {
 
     public init(_ r: AppKitRect, primaryDisplayHeight h: Double) {
         self.init(x: r.x, y: h - (r.y + r.height), width: r.width, height: r.height)
+    }
+}
+
+extension GlobalPoint {
+    public func appKitPoint(primaryDisplayHeight h: Double) -> AppKitPoint {
+        AppKitPoint(x: x, y: h - y)
     }
 }
 

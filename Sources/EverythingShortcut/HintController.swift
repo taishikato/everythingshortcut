@@ -94,12 +94,17 @@ final class HintController {
         switch effect {
         case .startScan(let id):
             let running = Desktop.runningApps()
+            let displays = Desktop.displays()
+            let snapshot = Desktop.windowSnapshot(displays: displays)
             let scanner = scanner
             scanTask = Task { [weak self] in
-                let report = await scanner.scan(running)
+                let report = await scanner.scan(running, snapshot: snapshot, displays: displays)
                 guard let self else { return }
                 let stats = report.stats
                 self.log.info("scan \(id.raw): \(stats.candidates) hints from \(stats.apps.count) apps, \(stats.nodesRead) nodes, \(String(describing: stats.duration), privacy: .public)")
+                for cover in stats.coveringWindows {
+                    self.log.info("scan \(id.raw): a whole display is covered by pid \(cover.owner.raw) \(cover.ownerName, privacy: .public), layer \(cover.layer), \(String(describing: cover.bounds), privacy: .public)")
+                }
                 if case .scanning(id) = self.machine.phase { self.lastScanStats = stats }
                 self.send(.scanned(id, report.candidates))   // the reducer alone decides whether it is stale
             }
