@@ -9,6 +9,10 @@
 #   xcrun notarytool store-credentials everything-shortcut --team-id <your team id>
 # ES_NOTARY_PROFILE names another profile.
 #
+# With ES_APP_PACKAGE set (see scripts/bundle.sh), that package must be a clean git work tree too, its
+# commit goes into the tag message, and its scripts/release-hook.sh, when present, runs with the version
+# and the dSYM zip after notarization, for example to upload the dSYM to a crash reporter.
+#
 # usage: scripts/release.sh    prints the zip path on success
 set -euo pipefail
 
@@ -24,6 +28,22 @@ if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
   echo "error: the working tree has uncommitted changes; commit or stash them before a release" >&2
   git -C "$ROOT" status --short >&2
   exit 1
+fi
+TAG_MESSAGE="Release $VERSION"
+if [ -n "${ES_APP_PACKAGE:-}" ]; then
+  APP_PACKAGE="$(cd "$ES_APP_PACKAGE" && pwd)"
+  if ! OVERLAY_COMMIT="$(git -C "$APP_PACKAGE" rev-parse HEAD 2>/dev/null)"; then
+    echo "error: ES_APP_PACKAGE ($APP_PACKAGE) is not a git work tree with a commit" >&2
+    exit 1
+  fi
+  if [ -n "$(git -C "$APP_PACKAGE" status --porcelain)" ]; then
+    echo "error: ES_APP_PACKAGE ($APP_PACKAGE) has uncommitted changes" >&2
+    git -C "$APP_PACKAGE" status --short >&2
+    exit 1
+  fi
+  TAG_MESSAGE="$TAG_MESSAGE"$'\n\n'"Built with $(basename "$APP_PACKAGE") $OVERLAY_COMMIT"
+else
+  echo "warning: ES_APP_PACKAGE is unset, so this download sends no diagnostics" >&2
 fi
 # The tag is made at the end of a successful release, so an existing one means this version is out.
 if git -C "$ROOT" rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
@@ -78,6 +98,10 @@ shasum -a 256 "$ZIP" >&2
 rm -f "$DSYM_ZIP"
 ditto -c -k --keepParent "$(dirname "$APP")/EverythingShortcut.app.dSYM" "$DSYM_ZIP"
 
-git -C "$ROOT" tag -a "$TAG" -m "Release $VERSION"
+if [ -n "${APP_PACKAGE:-}" ] && [ -x "$APP_PACKAGE/scripts/release-hook.sh" ]; then
+  "$APP_PACKAGE/scripts/release-hook.sh" "$VERSION" "$DSYM_ZIP" >&2
+fi
+
+git -C "$ROOT" tag -a "$TAG" -m "$TAG_MESSAGE"
 echo "tagged $TAG; publish it with: git push origin $TAG" >&2
 echo "$ZIP"

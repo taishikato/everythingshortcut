@@ -73,4 +73,22 @@ xcrun notarytool store-credentials everything-shortcut --team-id <your team id>
 
 `ES_NOTARY_PROFILE` names another profile.
 
+### Diagnostics in the download
+
+This repo has no network code.
+The app takes an optional `DiagnosticsSink` through `runEverythingShortcut(diagnostics:)`, and the build from this repo passes none, so it shows no Diagnostics setting and sends nothing.
+The official download is built from a private package that depends on this checkout by path and passes a sink that sends to Sentry and PostHog:
+
+```sh
+ES_APP_PACKAGE=../everything-shortcut-diagnostics scripts/release.sh
+```
+
+`scripts/bundle.sh` then builds the app binary from that package's `EverythingShortcutDistribution` product, and refuses a package that depends on another checkout.
+`scripts/release.sh` also requires that package to be a clean git work tree, writes its commit into the tag message, and runs its `scripts/release-hook.sh` with the version and the dSYM zip.
+The sink sends the records the app hands it and adds no events of its own.
+Every record is built in `Sources/Diagnostics/UsageEvent.swift`, and `scripts/check-invariants.sh` fails when one is built anywhere else, so that file is the complete list of usage events and their fields.
+Nothing derived from Accessibility goes into a record: no label text, element or window titles, window ids, app names or keystrokes.
+The analytics SDK adds the macOS version, the processor type and its own version to each event, and crash reports carry the crash reporter's device details.
+README.md says so too, so update both when the sink changes what it adds.
+
 The zip is published only on [everythingshortcut.com](https://everythingshortcut.com), not on GitHub Releases.

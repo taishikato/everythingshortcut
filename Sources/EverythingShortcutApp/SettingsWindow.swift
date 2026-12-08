@@ -4,6 +4,7 @@ import Badge
 #if DEBUG
 import Desktop
 #endif
+import Diagnostics
 import HintCore
 import ServiceManagement
 import SwiftUI
@@ -19,8 +20,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var occlusionObserver: NSObjectProtocol?
     private var spaceObserver: NSObjectProtocol?
 
-    init(controller: HintController, statusItem: NSStatusItem) {
-        model = SettingsModel(controller: controller, statusItem: statusItem)
+    init(controller: HintController, statusItem: NSStatusItem, diagnostics: DiagnosticsReporter) {
+        model = SettingsModel(controller: controller, statusItem: statusItem, diagnostics: diagnostics)
         let hosting = NSHostingController(rootView: SettingsView(model: model))
         hosting.sizingOptions = .preferredContentSize
         window = NSWindow(contentViewController: hosting)
@@ -141,16 +142,18 @@ final class SettingsModel {
 
     @ObservationIgnored private let controller: HintController
     @ObservationIgnored private let statusItem: NSStatusItem
+    @ObservationIgnored private let diagnostics: DiagnosticsReporter
     @ObservationIgnored private let layout = KeyboardLayout()
     @ObservationIgnored private var monitor: Any?
 
     private static let accessibilityPane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
 
-    let version = "Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")"
+    let version = "Version \(Bundle.main.shortVersion)"
 
-    init(controller: HintController, statusItem: NSStatusItem) {
+    init(controller: HintController, statusItem: NSStatusItem, diagnostics: DiagnosticsReporter) {
         self.controller = controller
         self.statusItem = statusItem
+        self.diagnostics = diagnostics
         guide = SetupGuide(facts: Self.facts(of: controller), isComplete: SettingsStore.setupComplete)
         refresh()
     }
@@ -202,12 +205,22 @@ final class SettingsModel {
             do {
                 if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                 loginItemError = ""
+                diagnostics.report(.launchAtLoginChanged(enabled: newValue))
             } catch {
                 loginItemError = error.localizedDescription
             }
             refresh()
         }
     }
+
+    /// The reporter's observed flag, so the switch redraws when it flips.
+    var sharesDiagnostics: Bool {
+        get { diagnostics.sharing }
+        set { diagnostics.sharing = newValue }
+    }
+
+    /// Nil in a build with no sink, which shows no Diagnostics section.
+    var privacyPolicy: URL? { diagnostics.privacyPolicy }
 
     /// The one caller of the system prompt (scripts/check-invariants.sh enforces it). macOS shows the prompt
     /// only while it has no entry for the app, and the call creates that entry, so it always runs. From the
@@ -296,12 +309,15 @@ final class SettingsModel {
     private func apply(_ settings: UserSettings) {
         SettingsStore.save(settings)
         controller.configure(settings)
+        diagnostics.report(.shortcutChanged(isStandard: settings == .standard))
     }
 
     private func send(_ event: SetupEvent) {
         for effect in guide.send(event) {
             switch effect {
-            case .persistComplete: SettingsStore.setupComplete = true
+            case .persistComplete:
+                SettingsStore.setupComplete = true
+                diagnostics.report(.setupClosed(guide.facts))
             case .comeForward: onComeForward()
             }
         }
@@ -372,6 +388,22 @@ struct SettingsView: View {
                 }
                 MenuBarRow(model: model)
             }
+
+            if let url = model.privacyPolicy {
+                Section {
+                    Toggle("Share Diagnostics", isOn: $model.sharesDiagnostics).toggleStyle(.switch)
+                } header: {
+                    Text("Diagnostics")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Crash reports and anonymous usage statistics, such as how often labels open. What is on your screen never leaves your Mac.")
+                            .foregroundStyle(.secondary)
+                        Link("Privacy Policy", destination: url)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
@@ -438,7 +470,7 @@ private struct AccessRow: View {
             if !guide.facts.trusted {
                 Text(guide.accessAsked
                     ? "Turn on Everything Shortcut in the list. This window moves on by itself. Already on? Turn it off and on again."
-                    : "Everything Shortcut needs Accessibility to see buttons and click them for you. Nothing leaves your Mac.")
+                    : "Everything Shortcut needs Accessibility to see buttons and click them for you. What it sees never leaves your Mac.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Open System Settings", action: model.requestAccessibility)

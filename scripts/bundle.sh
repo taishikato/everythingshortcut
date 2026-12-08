@@ -13,11 +13,29 @@
 #
 # release and dist stop if the binary contains the DEBUG automation hook.
 #
+# ES_APP_PACKAGE names a package to build the app binary from instead of this one. It must depend on
+# this checkout by path and have an executable product EverythingShortcutDistribution that calls
+# runEverythingShortcut(diagnostics:) with its own sink. The official download is built this way, so the
+# sink and its keys stay out of this repo. Unset, the bundle is the open-source app, which sends nothing.
+#
 # usage: scripts/bundle.sh [debug|release|dist]    prints the bundle path on success
 set -euo pipefail
 
 MODE="${1:-debug}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+if [ -n "${ES_APP_PACKAGE:-}" ]; then
+  APP_PACKAGE="$(cd "$ES_APP_PACKAGE" && pwd)"
+  APP_PRODUCT=EverythingShortcutDistribution
+  # A package pointing at another checkout would ship code this tree never tested.
+  if ! swift package --package-path "$APP_PACKAGE" show-dependencies --format json | grep -qF "\"$ROOT\""; then
+    echo "error: $APP_PACKAGE does not depend on this checkout ($ROOT) by path" >&2
+    exit 1
+  fi
+else
+  APP_PACKAGE="$ROOT"
+  APP_PRODUCT=EverythingShortcut
+fi
 
 # The SHA-1 of the first valid code signing identity whose name starts with $1, or nothing.
 # A hash, unlike a name, stays unambiguous when a renewed certificate shares the old one's name.
@@ -59,14 +77,17 @@ esac
 APP="$OUT/EverythingShortcut.app"
 
 # The bash 3.2 that ships with macOS treats an empty array as unbound under set -u, hence the guard.
+# usage: build <package path> <swift build arguments>
 build() {
-  swift build --package-path "$ROOT" -c "$CONFIG" ${ARCHS[@]+"${ARCHS[@]}"} "$@"
+  local package="$1"
+  shift
+  swift build --package-path "$package" -c "$CONFIG" ${ARCHS[@]+"${ARCHS[@]}"} "$@"
 }
 
-build --product EverythingShortcut >&2
-build --product es-dev >&2
-BIN_DIR="$(build --show-bin-path)"
-BIN="$BIN_DIR/EverythingShortcut"
+build "$APP_PACKAGE" --product "$APP_PRODUCT" >&2
+build "$ROOT" --product es-dev >&2
+BIN_DIR="$(build "$ROOT" --show-bin-path)"
+BIN="$(build "$APP_PACKAGE" --show-bin-path)/$APP_PRODUCT"
 
 # The DEBUG automation hook must never ship. Checked on the very binary this bundle is made from.
 # The symbols go through a variable, because `nm | grep -q` under pipefail can hide a match behind SIGPIPE.

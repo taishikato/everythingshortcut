@@ -7,6 +7,8 @@ let package = Package(
     products: [
         .executable(name: "EverythingShortcut", targets: ["EverythingShortcut"]),
         .executable(name: "es-dev", targets: ["es-dev"]),
+        .library(name: "EverythingShortcutApp", targets: ["EverythingShortcutApp"]),
+        .library(name: "Diagnostics", targets: ["Diagnostics"]),
     ],
     targets: [
         // Imports nothing beyond the Swift standard library, so the core cannot reach AppKit, AX or Carbon.
@@ -16,14 +18,19 @@ let package = Package(
         .target(name: "AutomationWire"),
         // The hint badge's look and the icons drawn from it, shared so es-dev renders the bundle's icon.
         .target(name: "Badge"),
-        .executableTarget(
-            name: "EverythingShortcut",
-            dependencies: ["HintCore", "Desktop", "AutomationWire", "Badge"],
+        // The usage event schema and the sink protocol. No transport, so a source build sends nothing.
+        .target(name: "Diagnostics", dependencies: ["HintCore"]),
+        // The whole app behind one entry point, so the official build can link it with its own sink.
+        .target(
+            name: "EverythingShortcutApp",
+            dependencies: ["HintCore", "Desktop", "AutomationWire", "Badge", "Diagnostics"],
             linkerSettings: [.linkedFramework("Carbon"), .linkedFramework("ApplicationServices")]
         ),
+        .executableTarget(name: "EverythingShortcut", dependencies: ["EverythingShortcutApp"]),
         // Developer tool for an untrusted shell: the window dump, the fixture, the e2e driver, and the app icon.
         .executableTarget(name: "es-dev", dependencies: ["HintCore", "Desktop", "AutomationWire", "Badge"]),
         .testTarget(name: "HintCoreTests", dependencies: ["HintCore"]),
         .testTarget(name: "AutomationWireTests", dependencies: ["AutomationWire"]),
+        .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics", "HintCore"]),
     ]
 )

@@ -28,8 +28,17 @@ Type a label's letters and everythingshortcut clicks that item for you.
 
 ## Private and safe to leave running
 
-- It has no network code.
-  It reads the screen through macOS Accessibility, on your Mac, and nothing leaves it.
+- What it reads from your screen never leaves your Mac.
+  It reads the screen through macOS Accessibility, on your Mac.
+- The download from everythingshortcut.com sends crash reports and anonymous usage statistics, such as how often labels open and how long a scan takes.
+  Turn them off with Share Diagnostics in Settings.
+  Every usage event and its fields are listed in [UsageEvent.swift](Sources/Diagnostics/UsageEvent.swift).
+  Each one also carries the macOS version, the processor type, a random id made on your Mac and a random session id.
+  PostHog adds the country the connection comes from and does not keep the IP address.
+  A crash report carries the crash's stack trace, the loaded code libraries, the same random id, the app and macOS versions and the Mac's model, memory and language.
+  The app also reports when it starts and quits, so the share of sessions that end in a crash can be counted.
+  The [privacy page](https://everythingshortcut.com/privacy) has the full list.
+- A build from this source has no network code and sends nothing.
 - Labels won't open while a password field is active, so letters meant for a label can't land in it.
 - It is free and open source under the MIT License, so you can read the code you give Accessibility access to.
 

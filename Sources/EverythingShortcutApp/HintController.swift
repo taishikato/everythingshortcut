@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Carbon
 import Desktop
+import Diagnostics
 import HintCore
 import os
 
@@ -34,6 +35,9 @@ final class HintController {
 
     /// Runs when a trigger was refused for lack of Accessibility.
     var onNeedsAccessibility: () -> Void = {}
+
+    /// Runs when a session ended, with what its scan cost when one finished in it.
+    var onSessionEnded: (SessionOutcome, ScanSummary?) -> Void = { _, _ in }
 
     /// Diagnostics for the log and the DEBUG automation snapshot. Not session state.
     private(set) var lastScanStats: ScanStats?
@@ -135,6 +139,12 @@ final class HintController {
             keys.trigger = settings.trigger
             config = config.applying(settings)
             onSettingsApplied()
+
+        case .sessionEnded(let outcome):
+            let scan = outcome.scanned ? lastScanStats.map {
+                ScanSummary(milliseconds: Int(($0.duration / .milliseconds(1)).rounded()), apps: $0.apps.count)
+            } : nil
+            onSessionEnded(outcome, scan)
         }
     }
 

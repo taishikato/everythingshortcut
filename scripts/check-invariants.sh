@@ -43,9 +43,16 @@ check "the AppKit flip appears only in Geometry.swift" \
   "$(code_hits '[A-Za-z_.]+[[:space:]]*-[[:space:]]*\([^()]*\+[^()]*[hH]eight[[:space:]]*\)' Sources/HintCore/Geometry.swift)"
 
 check "AX IPC calls appear only in Scan.swift" \
-  "$(code_hits 'AXUIElement(Copy[A-Za-z]*|PerformAction|Set[A-Za-z]*)[[:space:]]*\(' Sources/EverythingShortcut/Scan.swift)"
+  "$(code_hits 'AXUIElement(Copy[A-Za-z]*|PerformAction|Set[A-Za-z]*)[[:space:]]*\(' Sources/EverythingShortcutApp/Scan.swift)"
 
 check "the system Accessibility prompt is called only from SettingsWindow.swift" \
-  "$(code_hits 'AXIsProcessTrustedWithOptions' Sources/EverythingShortcut/SettingsWindow.swift)"
+  "$(code_hits 'AXIsProcessTrustedWithOptions' Sources/EverythingShortcutApp/SettingsWindow.swift)"
+
+check "DiagnosticRecord is built only in Sources/Diagnostics/UsageEvent.swift" \
+  "$(code_hits 'DiagnosticRecord[[:space:]]*\(' Sources/Diagnostics/UsageEvent.swift)"
+
+check "Diagnostics imports only HintCore and Foundation" \
+  "$(grep -rnE '^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]' Sources/Diagnostics \
+    | grep -vE ':[[:space:]]*import[[:space:]]+(HintCore|Foundation)[[:space:]]*$' || true)"
 
 exit $fail
