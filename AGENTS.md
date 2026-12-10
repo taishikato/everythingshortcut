@@ -31,7 +31,7 @@ When a script, a type or a test starts to enforce a rule, change its row in the 
 | This repo has no network code; only the private package sends anything. | `scripts/check-invariants.sh`, for transport APIs, web URL literals and package dependencies; a URL or command built at run time is judgment |
 | Nothing derived from Accessibility goes into a diagnostics record. | Judgment, in review of `Sources/Diagnostics/UsageEvent.swift` |
 | Every AX read during a scan respects the scan deadline. | Judgment |
-| The automation wire's phase, stop reason and surface names match on both ends. | Judgment |
+| The automation wire's phase, stop reason and surface names match on both ends. | The compiler, through `SessionPhase` and the exhaustive `wireName` switches for `StopReason` and `Surface` in `Sources/AutomationWire/AutomationWire.swift`, and the golden tests in `Tests/AutomationWireTests` |
 | A decision that can be tested lives in `HintCore`, not in AppKit or shell code. | Judgment; `swift test` covers `HintCore` |
 | A new check or test fails once on a planted break before you trust it. | `scripts/check-invariants-selftest.sh` and `scripts/check-doc-paths-selftest.sh`, each of which fails on a rule with no plant; judgment for other checks and tests |
 | Docs and comments say what the code does. | `scripts/check-doc-paths.sh` for a named `Sources`, `Tests`, `scripts` or `Support` path that is not tracked; judgment for the rest |

@@ -15,7 +15,7 @@ let package = Package(
         .target(name: "HintCore"),
         // Live desktop reads with no AX, shared so the app and es-dev see the same window stack.
         .target(name: "Desktop", dependencies: ["HintCore"]),
-        .target(name: "AutomationWire"),
+        .target(name: "AutomationWire", dependencies: ["HintCore"]),
         // The hint badge's look and the icons drawn from it, shared so es-dev renders the bundle's icon.
         .target(name: "Badge"),
         // The usage event schema and the sink protocol. No transport, so a source build sends nothing.
@@ -30,7 +30,7 @@ let package = Package(
         // Developer tool for an untrusted shell: the window dump, the fixture, the e2e driver, and the app icon.
         .executableTarget(name: "es-dev", dependencies: ["HintCore", "Desktop", "AutomationWire", "Badge"]),
         .testTarget(name: "HintCoreTests", dependencies: ["HintCore"]),
-        .testTarget(name: "AutomationWireTests", dependencies: ["AutomationWire"]),
+        .testTarget(name: "AutomationWireTests", dependencies: ["AutomationWire", "HintCore"], exclude: ["Golden"]),
         .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics", "HintCore"]),
     ]
 )
