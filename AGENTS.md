@@ -31,7 +31,7 @@ When a script, a type or a test starts to enforce a rule, change its row in the 
 | This repo has no network code; only the private package sends anything. | Judgment |
 | Nothing derived from Accessibility goes into a diagnostics record. | Judgment, in review of `Sources/Diagnostics/UsageEvent.swift` |
 | Every AX read during a scan respects the scan deadline. | Judgment |
-| The automation wire's phase, stop reason and surface names match on both ends. | Judgment |
+| The automation wire's phase, stop reason and surface names match on both ends. | The compiler, through `SessionPhase` and the exhaustive `wireName` switches for `StopReason` and `Surface` in `Sources/AutomationWire/AutomationWire.swift`, and the golden tests in `Tests/AutomationWireTests` |
 | A decision that can be tested lives in `HintCore`, not in AppKit or shell code. | Judgment; `swift test` covers `HintCore` |
 | A new check or test fails once on a planted break before you trust it. | Judgment |
 | Docs and comments say what the code does. | Judgment |
