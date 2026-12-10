@@ -17,6 +17,7 @@ swift test
 scripts/check-invariants.sh
 scripts/check-invariants-selftest.sh
 scripts/check-doc-paths.sh
+scripts/check-doc-paths-selftest.sh
 scripts/bundle.sh debug      # or release
 open build/EverythingShortcut.app
 ```
@@ -28,7 +29,8 @@ A rule also fails when a path it names is missing, so a rename cannot make it pa
 It also fails when a rule has no plant, so add one when you add a rule.
 `scripts/check-doc-paths.sh` fails when a tracked file names a `Sources`, `Tests`, `scripts` or `Support` path that is not tracked, or names a folder that stays out of the repo.
 It reads the working tree, so stage a new file before you run it.
-`scripts/check.sh` runs those five, compiles a release build, and fails if that binary contains the DEBUG automation hook.
+`scripts/check-doc-paths-selftest.sh` proves it the same way, with uncommitted plants in a scratch repo.
+`scripts/check.sh` runs those six, compiles a release build, and fails if that binary contains the DEBUG automation hook.
 `scripts/release.sh` runs it before it builds the download.
 GitHub Actions runs it on every push to `main` and on every pull request.
 `scripts/bundle.sh` writes `build/EverythingShortcut.app` and signs it last.
