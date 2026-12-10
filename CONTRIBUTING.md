@@ -46,8 +46,27 @@ The script bundles the DEBUG app, starts it with `--automation`, and runs `es-de
 It prints `VERIFIED` or `NOT VERIFIED` for each check and saves a screenshot of the badges under `build/e2e/`.
 The first run needs Accessibility granted to `build/EverythingShortcut.app` in System Settings.
 Run it unlocked, on a desktop Space, because a full-screen Space hides the fixture windows, and es-dev stops early with exit 2 when it sees either.
+When it stops that way, do not debug: ask the person at the Mac to unlock the screen or switch to a desktop Space, then run it again.
 It types real keystrokes, so leave the keyboard and mouse alone while it runs.
 The automation hook exists only in DEBUG builds.
+
+These hold for the e2e run and for any check that drives the app through the automation hook:
+
+- Posted keys and clicks land in whatever window is frontmost, so they can edit or submit someone else's work.
+  Check the frontmost app with `lsappinfo info -only name $(lsappinfo front)` before you post Escape or Return.
+  Take a screenshot right before each automated click, to confirm the target window is still in front.
+- This was seen once, with the Claude desktop app full-screen and in front: an app started with `open` put its windows on that full-screen Space, and an automated action could switch Spaces.
+  Keep the frontmost app off a full-screen Space before you start the app.
+- A locked screen or a full-screen Space shows up in the fixture checks as `listed: false` and `phase stayed idle`.
+  Letting the fixture windows join all Spaces does not help.
+  When you see either, do not debug: ask the person at the Mac to unlock the screen or switch to a desktop Space.
+- This was seen once, from an agent's sandboxed shell tool: an app started there with `open` never wrote its `UserDefaults`, and nothing reported an error.
+  The same build, started with the sandbox off, saved its settings.
+  Check persisted settings with the sandbox off, and clean up with `defaults delete com.taishikato.EverythingShortcut`.
+- The check "no app's scan stopped on the budget" has failed once and passed twice on the same Mac.
+  The failed scan took 302 ms while helper processes were unresponsive, and the passing scans took 209 ms and 221 ms.
+  That ties the failure to the unresponsive helpers by correlation only, not by a measured cause.
+  Rerun it on an idle machine before you debug the scan.
 
 ## Release
 
@@ -56,7 +75,9 @@ scripts/release.sh
 ```
 
 The script builds a universal (Apple silicon and Intel) release bundle with `scripts/bundle.sh dist`, signs it with a Developer ID Application identity and the hardened runtime, notarizes it, staples the ticket, and writes `build/release/EverythingShortcut-<version>.zip`.
-It takes the version from `CFBundleShortVersionString` in `Support/Info.plist`, so bump that first, for example from `0.1.0` to `0.1.1`.
+It takes the version from `CFBundleShortVersionString` in `Support/Info.plist`, so bump that first with `scripts/bump-version.sh 0.1.1`, and commit the change.
+`scripts/bump-version.sh` edits that one line, and refuses a version that is not `MAJOR.MINOR.PATCH` or that equals the current one.
+Do not use `plutil -replace`, because it rewrites the whole file in its own key order.
 `scripts/bundle.sh` copies the same value into `CFBundleVersion`, so there is no separate build number.
 `ES_DIST_IDENTITY` picks another signing identity.
 The script refuses to start with uncommitted changes or when the tag `v<version>` already exists, and it runs `scripts/check.sh` before it builds.
