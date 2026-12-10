@@ -5,10 +5,37 @@ import HintCore
 /// Read-only views of the live desktop. No AX, so es-dev can call these from an untrusted shell.
 public enum Desktop {
     /// The on-screen window stack, front to back. The CGWindowList options live only here.
-    /// Safe from any thread.
-    public static func windowSnapshot() -> WindowSnapshot {
+    @MainActor
+    public static func windowSnapshot(displays: [Display] = Desktop.displays()) -> WindowSnapshot {
         let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-        return WindowSnapshot(cgWindowList: raw as? [[String: Any]] ?? [])
+        let primaryHeight = displays.primary?.bounds.height ?? 0
+        connectToWindowServer()
+        return WindowSnapshot(cgWindowList: raw as? [[String: Any]] ?? []).resolvingClickThrough(displays: displays, selfPID: selfPID) { probe in
+            window(at: probe.point, below: probe.inFront, primaryHeight: primaryHeight)
+        }
+    }
+
+    @MainActor
+    public static func clickTargets(at points: [GlobalPoint], displays: [Display]) -> [GlobalPoint: WindowID] {
+        let primaryHeight = displays.primary?.bounds.height ?? 0
+        connectToWindowServer()
+        var targets: [GlobalPoint: WindowID] = [:]
+        for point in points {
+            targets[point] = window(at: point, below: nil, primaryHeight: primaryHeight)
+        }
+        return targets
+    }
+
+    @MainActor
+    private static func window(at point: GlobalPoint, below inFront: WindowID?, primaryHeight: Double) -> WindowID? {
+        let number = NSWindow.windowNumber(at: point.appKitPoint(primaryDisplayHeight: primaryHeight).nsPoint, belowWindowWithWindowNumber: Int(inFront?.raw ?? 0))
+        guard let raw = UInt32(exactly: number), raw != 0 else { return nil }
+        return WindowID(raw)
+    }
+
+    @MainActor
+    private static func connectToWindowServer() {
+        _ = NSApplication.shared
     }
 
     /// Active displays with their bounds in global display space. Safe from any thread.
@@ -52,6 +79,10 @@ extension GlobalPoint {
     public init(_ p: CGPoint) { self.init(x: p.x, y: p.y) }
 
     public var cgPoint: CGPoint { CGPoint(x: x, y: y) }
+}
+
+extension AppKitPoint {
+    public var nsPoint: NSPoint { NSPoint(x: x, y: y) }
 }
 
 extension AppKitRect {

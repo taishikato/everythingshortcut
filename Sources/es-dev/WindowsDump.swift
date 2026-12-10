@@ -13,10 +13,10 @@ enum WindowsDump {
         }
         lines.append("windows (front to back):")
         for w in snapshot.windows {
-            let flags = [
+            let flags = ([
                 exposed.contains(w.id) ? "exposed" : "hidden",
                 w.occludes(selfPID: selfPID) ? "occluder" : "transparent",
-            ].joined(separator: ",")
+            ] + (w.passesClicks ? ["passes clicks"] : [])).joined(separator: ",")
             lines.append("  #\(w.id.raw) pid=\(w.owner.raw) \(w.ownerName) layer=\(w.layer) alpha=\(w.alpha) \(describe(w.bounds)) [\(flags)]")
         }
         let plan = ScanPlan.make(snapshot: snapshot, displays: displays, running: running, selfPID: selfPID)

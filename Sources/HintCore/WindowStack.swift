@@ -30,6 +30,7 @@ public struct WindowInfo: Hashable, Sendable {
     public let layer: Int
     public let alpha: Double
     public let bounds: GlobalRect
+    public internal(set) var passesClicks = false
 
     public init(id: WindowID, owner: PID, ownerName: String, layer: Int, alpha: Double, bounds: GlobalRect) {
         self.id = id
@@ -44,10 +45,13 @@ public struct WindowInfo: Hashable, Sendable {
     /// Every other window we own is an ordinary window.
     func isOverlay(selfPID: PID) -> Bool { owner == selfPID && layer == WindowLayer.overlay }
 
-    /// Whether this window can hide what is behind it.
-    /// Alpha-0 windows (the invisible 1512x65 window in the grounding sample) and our own
-    /// overlay never occlude. Our other windows do, so badges for what is behind them are dropped.
-    public func occludes(selfPID: PID) -> Bool { alpha > 0 && !bounds.isEmpty && !isOverlay(selfPID: selfPID) }
+    public func occludes(selfPID: PID) -> Bool { alpha > 0 && !bounds.isEmpty && !passesClicks && !isOverlay(selfPID: selfPID) }
+}
+
+public struct ClickProbe: Hashable, Sendable {
+    public let window: WindowID
+    public let point: GlobalPoint
+    public let inFront: WindowID?
 }
 
 /// The on-screen window stack, front to back. Taken once per scan and shared by the plan
@@ -95,6 +99,34 @@ public struct WindowSnapshot: Hashable, Sendable {
             result.append(w)
         }
         return result
+    }
+
+    public func resolvingClickThrough(displays: [Display], selfPID: PID, hitTest: (ClickProbe) -> WindowID?) -> WindowSnapshot {
+        let depth = Dictionary(windows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var resolved = windows
+        for (index, w) in windows.enumerated() where w.occludes(selfPID: selfPID) {
+            let inFront = index > 0 ? windows[index - 1].id : nil
+            let probes = displays.map { w.bounds.intersection($0.bounds) }.filter { !$0.isEmpty }.map {
+                ClickProbe(window: w.id, point: $0.center, inFront: inFront)
+            }
+            let passes = !probes.isEmpty && probes.allSatisfy { probe in
+                guard let hit = hitTest(probe) else { return false }
+                return depth[hit].map { $0 > index } ?? true
+            }
+            resolved[index].passesClicks = passes
+        }
+        return WindowSnapshot(windows: resolved)
+    }
+
+    public func covering(displays: [Display], selfPID: PID) -> [WindowInfo] {
+        var covers: [WindowInfo] = []
+        for display in displays {
+            guard let cover = windows.first(where: { $0.occludes(selfPID: selfPID) && $0.bounds.contains(display.bounds) }),
+                  !covers.contains(cover)
+            else { continue }
+            covers.append(cover)
+        }
+        return covers
     }
 }
 
@@ -206,22 +238,46 @@ public struct ScanPlan: Hashable, Sendable {
 
 public enum Visibility {
     /// Whether a click at `point` would land on `surface`.
-    ///
-    /// Find the anchor window (the window the surface draws into that contains `point`), then
-    /// require that no occluding window in front of it contains `point`. Alpha-0 windows and our own
-    /// overlay never occlude. No anchor means the element is not on screen.
     public static func isVisible(
         _ point: GlobalPoint,
         surface: Surface,
         pid: PID,
         in snapshot: WindowSnapshot,
-        selfPID: PID
+        selfPID: PID,
+        clickTargets: [GlobalPoint: WindowID] = [:]
     ) -> Bool {
-        for w in snapshot.windows {
-            if surface.isAnchor(w, pid: pid), w.bounds.contains(point) { return true }
-            if w.occludes(selfPID: selfPID), w.bounds.contains(point) { return false }
+        for w in snapshot.windows where w.bounds.contains(point) {
+            if surface.isAnchor(w, pid: pid) {
+                guard w.passesClicks, let target = clickTargets[point] else { return true }
+                if target == w.id { return true }
+                continue
+            }
+            if w.occludes(selfPID: selfPID) { return false }
+            if w.passesClicks, clickTargets[point] == w.id { return false }
         }
         return false
+    }
+
+    public static func pointsToHitTest<Target>(
+        _ candidates: [Candidate<Target>],
+        snapshot: WindowSnapshot,
+        displays: [Display],
+        selfPID: PID
+    ) -> [GlobalPoint] {
+        func underClickThrough(_ c: Candidate<Target>) -> Bool {
+            var passing = false
+            for w in snapshot.windows where w.bounds.contains(c.hitPoint) {
+                if c.surface.isAnchor(w, pid: c.pid) { return passing || w.passesClicks }
+                if w.occludes(selfPID: selfPID) { return false }
+                passing = passing || w.passesClicks
+            }
+            return false
+        }
+        var seen = Set<GlobalPoint>()
+        return candidates
+            .filter { displays.containing($0.hitPoint) != nil && underClickThrough($0) }
+            .map(\.hitPoint)
+            .filter { seen.insert($0).inserted }
     }
 
     /// A cover test for `Traversal.harvest` on one root. True only when a single occluding window in
@@ -247,11 +303,12 @@ public enum Visibility {
         snapshot: WindowSnapshot,
         displays: [Display],
         selfPID: PID,
-        controlCenter: PID?
+        controlCenter: PID?,
+        clickTargets: [GlobalPoint: WindowID] = [:]
     ) -> VisibleCandidates<Target> {
         let visible = candidates.filter { c in
             displays.containing(c.hitPoint) != nil
-                && isVisible(c.hitPoint, surface: c.surface, pid: c.pid, in: snapshot, selfPID: selfPID)
+                && isVisible(c.hitPoint, surface: c.surface, pid: c.pid, in: snapshot, selfPID: selfPID, clickTargets: clickTargets)
         }
 
         func rank(_ i: Int) -> (Int, PID, Int) { (visible[i].pid == controlCenter ? 1 : 0, visible[i].pid, i) }
