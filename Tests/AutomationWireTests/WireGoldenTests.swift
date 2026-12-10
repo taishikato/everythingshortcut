@@ -3,7 +3,7 @@ import Foundation
 import HintCore
 import Testing
 
-/// Pins the reply bytes the app writes, so a change to the wire types cannot change what es-dev reads.
+/// Pins the sorted encoding of the reply, so a change to the wire types cannot change what es-dev reads.
 /// Record with `WIRE_GOLDEN_RECORD=1 swift test --filter WireGoldenTests`.
 struct WireGoldenTests {
     static let golden = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Golden")
@@ -73,12 +73,16 @@ struct WireGoldenTests {
             let expected = try Data(contentsOf: url)
             #expect(bytes == expected, "\(url.lastPathComponent) differs")
             #expect(try Self.parsed(JSONEncoder().encode(reply)) == Self.parsed(expected), "\(url.lastPathComponent) bare encoding differs")
-            // What es-dev reads back must equal what the app sent.
             #expect(try JSONDecoder().decode(AutomationReply.self, from: expected) == reply)
         }
     }
 
-    /// A spelling the wire does not know is an error, not a silently different value.
+    @Test func everyStopReasonRoundTrips() throws {
+        for stop in StopReason.allCases {
+            #expect(try JSONDecoder().decode(StopReason.self, from: JSONEncoder().encode(stop)) == stop)
+        }
+    }
+
     @Test func unknownSpellingsDoNotDecode() {
         let decoder = JSONDecoder()
         #expect(throws: DecodingError.self) { try decoder.decode(StopReason.self, from: Data(#""deadline""#.utf8)) }

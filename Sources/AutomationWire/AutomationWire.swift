@@ -228,7 +228,7 @@ public struct SessionSnapshot: Codable, Hashable, Sendable {
     }
 }
 
-/// `HintCore.Phase` without its payloads. The case names are the wire spelling.
+/// `HintCore.Phase` without its payloads.
 public enum SessionPhase: String, Codable, Hashable, Sendable {
     case idle
     case scanning
@@ -236,8 +236,6 @@ public enum SessionPhase: String, Codable, Hashable, Sendable {
     case performing
 }
 
-/// The wire spells each case out here, so renaming a `HintCore` case fails to compile instead of
-/// changing a string that es-dev compares.
 extension StopReason: Codable {
     public var wireName: String {
         switch self {
@@ -250,7 +248,7 @@ extension StopReason: Codable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         let name = try container.decode(String.self)
-        guard let value = ([.budget, .unresponsive, .nodeLimit] as [StopReason]).first(where: { $0.wireName == name }) else {
+        guard let value = Self.allCases.first(where: { $0.wireName == name }) else {
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "unknown stop \(name)")
         }
         self = value
@@ -262,8 +260,7 @@ extension StopReason: Codable {
     }
 }
 
-/// One string, "window:<id>", "menuBar", "statusItem" or "dock". Not the scan's root names, which
-/// spell the extras root "statusItems".
+/// Not the scan's root names, which spell the extras root "statusItems".
 extension Surface: Codable {
     public var wireName: String {
         switch self {

@@ -35,7 +35,7 @@ public protocol ElementReader {
     func children(of element: Element, from source: ChildrenSource) throws(ReadError) -> [Element]
 }
 
-public enum StopReason: Hashable, Sendable {
+public enum StopReason: Hashable, Sendable, CaseIterable {
     case budget
     case unresponsive
     case nodeLimit
