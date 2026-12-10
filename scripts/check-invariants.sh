@@ -1,6 +1,7 @@
 #!/bin/bash
 # Fails when a single-source-of-truth rule is broken.
 # usage: scripts/check-invariants.sh    exit 0 when every rule holds
+# scripts/check-invariants-selftest.sh plants one violation per rule in a copy of the tree and requires each to FAIL.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

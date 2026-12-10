@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 swift build
 swift test
 scripts/check-invariants.sh
+scripts/check-invariants-selftest.sh
 
 # The DEBUG automation hook is compiled out of release builds. Prove it on a release binary.
 # The symbols go through a variable, because `nm | grep -q` under pipefail can hide a match behind SIGPIPE.
