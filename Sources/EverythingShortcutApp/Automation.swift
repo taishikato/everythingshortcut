@@ -155,22 +155,22 @@ final class AutomationServer {
     }
 
     private func snapshot() -> SessionSnapshot {
-        var phaseName = "idle"
+        let phase: SessionPhase
         var typed = ""
         var hints: [HintDump] = []
         switch controller.phase {
-        case .idle: phaseName = "idle"
-        case .scanning: phaseName = "scanning"
-        case .performing: phaseName = "performing"
+        case .idle: phase = .idle
+        case .scanning: phase = .scanning
+        case .performing: phase = .performing
         case .showing(let board):
-            phaseName = "showing"
+            phase = .showing
             typed = board.typed
             hints = board.matching.map { h in
-                HintDump(label: h.label, pid: h.candidate.pid.raw, surface: Self.describe(h.candidate.surface), frame: Self.dump(h.candidate.frame))
+                HintDump(label: h.label, pid: h.candidate.pid.raw, surface: h.candidate.surface, frame: Self.dump(h.candidate.frame))
             }
         }
         return SessionSnapshot(
-            phase: phaseName,
+            phase: phase,
             typed: typed,
             hints: hints,
             overlayPanels: controller.overlayPanelFrames.map { RectDump(x: $0.x, y: $0.y, width: $0.width, height: $0.height) },
@@ -192,7 +192,7 @@ final class AutomationServer {
             apps: s.apps.map { a in
                 AppScanDump(
                     pid: a.pid.raw, extrasOnly: a.isExtrasOnly, roots: a.roots, durationMs: a.duration / .milliseconds(1), nodesRead: a.nodesRead,
-                    stop: a.stop.map { String(describing: $0) }, candidates: a.candidates,
+                    stop: a.stop, candidates: a.candidates,
                     webAreaResults: a.webAreaResults, webFlags: a.webFlags
                 )
             },
@@ -215,22 +215,13 @@ final class AutomationServer {
         case .clicked: "click"
         }
         return PerformDump(
-            pid: p.pid.raw, surface: describe(p.surface), plan: steps.joined(separator: ", "), act: act,
+            pid: p.pid.raw, surface: p.surface, plan: steps.joined(separator: ", "), act: act,
             frontmostBefore: p.frontmostBefore, frontmostAfter: p.frontmostAfter
         )
     }
 
     private static func dump(_ r: GlobalRect) -> RectDump {
         RectDump(x: r.x, y: r.y, width: r.width, height: r.height)
-    }
-
-    private static func describe(_ surface: Surface) -> String {
-        switch surface {
-        case .window(let id): "window:\(id.raw)"
-        case .menuBar: "menuBar"
-        case .statusItem: "statusItem"
-        case .dock: "dock"
-        }
     }
 }
 #endif

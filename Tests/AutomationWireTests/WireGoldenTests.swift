@@ -1,5 +1,6 @@
 import AutomationWire
 import Foundation
+import HintCore
 import Testing
 
 /// Pins the reply bytes the app writes, so a change to the wire types cannot change what es-dev reads.
@@ -14,36 +15,36 @@ struct WireGoldenTests {
         durationMs: 123.5, nodesRead: 456, candidatesBeforeOcclusion: 78, candidates: 9,
         apps: [
             AppScanDump(pid: 101, extrasOnly: false, roots: ["menuBar", "window:42", "statusItems", "dock"], durationMs: 12.25, nodesRead: 300, stop: nil, candidates: 5, webAreaResults: [3, 0], webFlags: ["AXEnhancedUserInterface": "set", "AXManualAccessibility": "unresponsive"]),
-            AppScanDump(pid: 102, extrasOnly: true, roots: [], durationMs: 1, nodesRead: 0, stop: "budget", candidates: 0, webAreaResults: [], webFlags: [:]),
-            AppScanDump(pid: 103, extrasOnly: true, roots: ["statusItems"], durationMs: 2, nodesRead: 4, stop: "unresponsive", candidates: 1, webAreaResults: [], webFlags: [:]),
-            AppScanDump(pid: 104, extrasOnly: false, roots: ["window:7"], durationMs: 3, nodesRead: 5000, stop: "nodeLimit", candidates: 2, webAreaResults: [], webFlags: [:]),
+            AppScanDump(pid: 102, extrasOnly: true, roots: [], durationMs: 1, nodesRead: 0, stop: .budget, candidates: 0, webAreaResults: [], webFlags: [:]),
+            AppScanDump(pid: 103, extrasOnly: true, roots: ["statusItems"], durationMs: 2, nodesRead: 4, stop: .unresponsive, candidates: 1, webAreaResults: [], webFlags: [:]),
+            AppScanDump(pid: 104, extrasOnly: false, roots: ["window:7"], durationMs: 3, nodesRead: 5000, stop: .nodeLimit, candidates: 2, webAreaResults: [], webFlags: [:]),
         ],
         droppedStatusItems: [StatusItemDuplicateDump(frame: rect, keptPid: 101, droppedPid: 103)]
     )
 
     static let hints = [
-        HintDump(label: "AA", pid: 101, surface: "window:42", frame: rect),
-        HintDump(label: "AS", pid: 101, surface: "menuBar", frame: rect),
-        HintDump(label: "AD", pid: 103, surface: "statusItem", frame: rect),
-        HintDump(label: "AF", pid: 1, surface: "dock", frame: rect),
+        HintDump(label: "AA", pid: 101, surface: .window(WindowID(42)), frame: rect),
+        HintDump(label: "AS", pid: 101, surface: .menuBar, frame: rect),
+        HintDump(label: "AD", pid: 103, surface: .statusItem, frame: rect),
+        HintDump(label: "AF", pid: 1, surface: .dock, frame: rect),
     ]
 
-    static func snapshot(_ phase: String) -> SessionSnapshot {
+    static func snapshot(_ phase: SessionPhase) -> SessionSnapshot {
         SessionSnapshot(
-            phase: phase, typed: phase == "showing" ? "A" : "", hints: phase == "showing" ? hints : [],
+            phase: phase, typed: phase == .showing ? "A" : "", hints: phase == .showing ? hints : [],
             overlayPanels: [rect], accessibilityTrusted: true, triggerRegistered: true,
             trigger: TriggerDump(keyCode: 49, modifiers: 3), lastScan: scan,
-            lastPerform: PerformDump(pid: 101, surface: "window:42", plan: "raise, press", act: "press: success", frontmostBefore: false, frontmostAfter: true),
+            lastPerform: PerformDump(pid: 101, surface: .window(WindowID(42)), plan: "raise, press", act: "press: success", frontmostBefore: false, frontmostAfter: true),
             appWindow: nil
         )
     }
 
     static let cases: [(name: String, value: SessionSnapshot)] =
-        ["idle", "scanning", "showing", "performing"].map { ("reply-\($0)", snapshot($0)) }
+        [SessionPhase.idle, .scanning, .showing, .performing].map { ("reply-\($0.rawValue)", snapshot($0)) }
         + [("perform-surfaces", SessionSnapshot(
-            phase: "idle", typed: "", hints: [], overlayPanels: [], accessibilityTrusted: false, triggerRegistered: false,
+            phase: .idle, typed: "", hints: [], overlayPanels: [], accessibilityTrusted: false, triggerRegistered: false,
             trigger: TriggerDump(keyCode: 0, modifiers: 0), lastScan: nil,
-            lastPerform: PerformDump(pid: 1, surface: "dock", plan: "click", act: "click", frontmostBefore: nil, frontmostAfter: nil),
+            lastPerform: PerformDump(pid: 1, surface: .dock, plan: "click", act: "click", frontmostBefore: nil, frontmostAfter: nil),
             appWindow: rect
         ))]
 
@@ -75,5 +76,14 @@ struct WireGoldenTests {
             // What es-dev reads back must equal what the app sent.
             #expect(try JSONDecoder().decode(AutomationReply.self, from: expected) == reply)
         }
+    }
+
+    /// A spelling the wire does not know is an error, not a silently different value.
+    @Test func unknownSpellingsDoNotDecode() {
+        let decoder = JSONDecoder()
+        #expect(throws: DecodingError.self) { try decoder.decode(StopReason.self, from: Data(#""deadline""#.utf8)) }
+        #expect(throws: DecodingError.self) { try decoder.decode(Surface.self, from: Data(#""statusItems""#.utf8)) }
+        #expect(throws: DecodingError.self) { try decoder.decode(Surface.self, from: Data(#""window:x""#.utf8)) }
+        #expect(throws: DecodingError.self) { try decoder.decode(SessionPhase.self, from: Data(#""Idle""#.utf8)) }
     }
 }

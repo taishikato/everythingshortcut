@@ -39,15 +39,15 @@ struct EndToEnd {
 
         var scanned: SessionSnapshot?
         await log.step("trigger shows hints and no app's scan stopped on the budget or the node limit") {
-            let shown = try await link.press([.trigger], then: "showing")
+            let shown = try await link.press([.trigger], then: .showing)
             scanned = shown
             try save(shown, as: "scan.json")
             guard let scan = shown.lastScan else { return (false, "the snapshot has no scan") }
             let slowest = scan.apps.sorted { $0.durationMs > $1.durationMs }.prefix(3)
                 .map { "pid \($0.pid) \(Int($0.durationMs)) ms" }
-            let stopped = scan.apps.compactMap { app in app.stop.map { (pid: app.pid, why: $0) } }
+            let stopped = scan.apps.compactMap { app in app.stop.map { (pid: app.pid, why: $0.wireName) } }
             // A starved extras-only job says how many apps did not answer, not that a walk was cut short.
-            let cutShort = scan.apps.filter(\.wasCutShort).map { "pid \($0.pid) \($0.stop ?? "")" }
+            let cutShort = scan.apps.filter(\.wasCutShort).map { "pid \($0.pid) \($0.stop?.wireName ?? "")" }
             let starved = scan.apps.filter(\.wasStarved).count
             let stops = stopped.isEmpty ? "none" : stopped.map { "pid \($0.pid) \($0.why)" }.joined(separator: "; ")
             return (cutShort.isEmpty, "\(Int(scan.durationMs)) ms, \(shown.hints.count) hints, slowest: \(slowest.joined(separator: "; ")), stopped: \(stops), cut short: \(cutShort.isEmpty ? "none" : cutShort.joined(separator: "; ")), extras-only jobs the budget never reached: \(starved)")
@@ -58,13 +58,15 @@ struct EndToEnd {
             let exposed = Desktop.windowSnapshot().exposed(displays: Desktop.displays(), selfPID: appPID)
             let dock = Desktop.runningApps().dock
             let expected = [
-                (surface: "statusItem", exposed: exposed.contains { $0.layer == WindowLayer.status }),
-                (surface: "menuBar", exposed: exposed.contains { $0.layer == WindowLayer.mainMenu }),
-                (surface: "dock", exposed: exposed.contains { $0.layer == WindowLayer.dock && $0.owner == dock }),
+                (surface: Surface.statusItem, exposed: exposed.contains { $0.layer == WindowLayer.status }),
+                (surface: Surface.menuBar, exposed: exposed.contains { $0.layer == WindowLayer.mainMenu }),
+                (surface: Surface.dock, exposed: exposed.contains { $0.layer == WindowLayer.dock && $0.owner == dock }),
             ]
-            let counts = Dictionary(grouping: shown.hints) { $0.surface.hasPrefix("window:") ? "window" : $0.surface }.mapValues(\.count)
-            let missing = expected.filter { $0.exposed && counts[$0.surface, default: 0] == 0 }.map(\.surface)
-            let report = expected.map { "\($0.surface) \(counts[$0.surface, default: 0]) (window \($0.exposed ? "exposed" : "not exposed"))" }
+            let counts = Dictionary(grouping: shown.hints) { hint -> String in
+                if case .window = hint.surface { "window" } else { hint.surface.wireName }
+            }.mapValues(\.count)
+            let missing = expected.filter { $0.exposed && counts[$0.surface.wireName, default: 0] == 0 }.map(\.surface.wireName)
+            let report = expected.map { "\($0.surface.wireName) \(counts[$0.surface.wireName, default: 0]) (window \($0.exposed ? "exposed" : "not exposed"))" }
                 + ["window \(counts["window", default: 0])"]
             return (missing.isEmpty, "\(report.joined(separator: ", ")), missing: \(missing)")
         }
@@ -100,26 +102,26 @@ struct EndToEnd {
 
         await log.step("escape cancels and clicks nothing") {
             let before = fixture.presses.count
-            let idle = try await link.press([.escape], then: "idle")
+            let idle = try await link.press([.escape], then: .idle)
             return (idle.overlayPanels.isEmpty && fixture.presses.count == before, "\(idle.overlayPanels.count) panels, \(fixture.presses.count - before) presses")
         }
 
         await log.step("a mouse click anywhere cancels and presses no fixture control") {
-            _ = try await link.press([.trigger], then: "showing")
+            _ = try await link.press([.trigger], then: .showing)
             let before = fixture.presses.count
             let point = fixture.emptyPointInFront()
-            let idle = try await link.press([.click(x: point.x, y: point.y)], then: "idle")
+            let idle = try await link.press([.click(x: point.x, y: point.y)], then: .idle)
             return (idle.overlayPanels.isEmpty && fixture.presses.count == before, "\(idle.overlayPanels.count) panels, \(fixture.presses.count - before) presses")
         }
 
         await log.step("the trigger toggles without stacking panels") {
             _ = try await link.press([.trigger, .trigger])
             try await Task.sleep(for: .milliseconds(300))
-            let twice = try await link.waitFor(phase: "idle")
-            let thrice = try await link.press([.trigger, .trigger, .trigger], then: "showing")
-            _ = try await link.press([.escape], then: "idle")
+            let twice = try await link.waitFor(phase: .idle)
+            let thrice = try await link.press([.trigger, .trigger, .trigger], then: .showing)
+            _ = try await link.press([.escape], then: .idle)
             let displays = Desktop.displays().count
-            return (twice.overlayPanels.isEmpty && thrice.overlayPanels.count <= displays, "twice: \(twice.phase), \(twice.overlayPanels.count) panels. three times: \(thrice.overlayPanels.count) panels")
+            return (twice.overlayPanels.isEmpty && thrice.overlayPanels.count <= displays, "twice: \(twice.phase.rawValue), \(twice.overlayPanels.count) panels. three times: \(thrice.overlayPanels.count) panels")
         }
 
         await log.step("typing the text field's label clicks it") {
@@ -165,11 +167,11 @@ struct EndToEnd {
             changed = try await settingsChanged(to: chord, from: original, link: link)
         } catch {
             changed = (false, "\(error)")
-            _ = try? await link.press([.escape], then: "idle")   // a configure sent mid-session would wait for idle
+            _ = try? await link.press([.escape], then: .idle)   // a configure sent mid-session would wait for idle
         }
         _ = try await link.configure(original.trigger)
-        let restored = try await link.press([.trigger], then: "showing")
-        _ = try await link.press([.escape], then: "idle")
+        let restored = try await link.press([.trigger], then: .showing)
+        _ = try await link.press([.escape], then: .idle)
         let back = restored.trigger == original.trigger && !restored.hints.isEmpty
         return (changed.0 && back, "\(changed.1). restored: \(restored.hints.count) hints with the original trigger")
     }
@@ -182,12 +184,12 @@ struct EndToEnd {
         _ = try await link.press([.chord(keyCode: original.trigger.keyCode, modifiers: original.trigger.modifiers)])
         try await Task.sleep(for: .milliseconds(300))
         let afterOld = try await link.status()
-        guard afterOld.phase == "idle" else {
-            _ = try? await link.press([.escape], then: "idle")
-            return (false, "the old chord still started a session, phase \(afterOld.phase)")
+        guard afterOld.phase == .idle else {
+            _ = try? await link.press([.escape], then: .idle)
+            return (false, "the old chord still started a session, phase \(afterOld.phase.rawValue)")
         }
-        let shown = try await link.press([.trigger], then: "showing")
-        _ = try await link.press([.escape], then: "idle")
+        let shown = try await link.press([.trigger], then: .showing)
+        _ = try await link.press([.escape], then: .idle)
         return (!shown.hints.isEmpty, "old chord left the phase idle, new chord showed \(shown.hints.count) hints")
     }
 
@@ -202,8 +204,8 @@ struct EndToEnd {
         ]
         try await relaunchApp(arguments: [AutomationChannel.launchArgument] + stored)
         let loaded = try await link.waitForApp()
-        let shown = try await link.press([.trigger], then: "showing")
-        _ = try await link.press([.escape], then: "idle")
+        let shown = try await link.press([.trigger], then: .showing)
+        _ = try await link.press([.escape], then: .idle)
         try await relaunchApp(arguments: [AutomationChannel.launchArgument])
         let back = try await link.waitForApp()
         let ok = loaded.trigger == chord && !shown.hints.isEmpty && back.trigger == original.trigger
@@ -220,18 +222,18 @@ struct EndToEnd {
         let opened = try await link.waitFor("the app window on screen", timeout: .seconds(5)) { $0.appWindow != nil }
         guard let ours = opened.appWindow.map(Self.rect) else { return (false, "the snapshot has no window frame") }
         let app = appPID
-        let shown = try await link.press([.trigger], then: "showing")
+        let shown = try await link.press([.trigger], then: .showing)
         let own = shown.hints.filter { $0.pid == app.raw && ours.contains(Self.rect($0.frame).center) }
 
         let stack = Desktop.windowSnapshot().windows
         guard let ourIndex = stack.firstIndex(where: { $0.owner == app && $0.layer < WindowLayer.dock && $0.bounds.contains(ours.center) }) else {
-            _ = try? await link.press([.escape], then: "idle")
+            _ = try? await link.press([.escape], then: .idle)
             return (false, "the app window is not in the window list")
         }
-        let behind = Set(stack[(ourIndex + 1)...].map { "window:\($0.id.raw)" })
+        let behind = Set(stack[(ourIndex + 1)...].map { Surface.window($0.id) })
         let considered = shown.hints.filter { $0.pid != app.raw && behind.contains($0.surface) }
         let leaks = considered.filter { ours.contains(Self.rect($0.frame).center) }
-        _ = try await link.press([.escape], then: "idle")
+        _ = try await link.press([.escape], then: .idle)
 
         let scan = shown.lastScan?.apps.first { $0.pid == app.raw }
         let detail = [
@@ -312,14 +314,14 @@ struct EndToEnd {
 
     /// Shows hints, types the label of the fixture control `name`, and waits for the fixture to record a press.
     private func press(_ name: String, link: AppLink) async throws -> Pressed {
-        let shown = try await link.press([.trigger], then: "showing")
+        let shown = try await link.press([.trigger], then: .showing)
         guard let target = hint(for: name, in: shown) else {
-            _ = try await link.press([.escape], then: "idle")
+            _ = try await link.press([.escape], then: .idle)
             return Pressed(name: nil, act: nil, detail: "no hint for \(name)")
         }
         let before = fixture.presses.count
         _ = try await link.press([.letters(target.label)])
-        let idle = try await link.waitFor(phase: "idle")
+        let idle = try await link.waitFor(phase: .idle)
         let until = ContinuousClock.now + .milliseconds(1500)
         while fixture.presses.count == before, ContinuousClock.now < until {
             try await Task.sleep(for: .milliseconds(20))
@@ -397,7 +399,7 @@ final class AppLink {
     enum Failure: Error, CustomStringConvertible {
         case noReply(AutomationCommand)
         case rejected(String)
-        case phaseNotReached(String, last: String)
+        case phaseNotReached(SessionPhase, last: SessionPhase)
         case typedNotReached(String, last: String)
         case notReached(String)
 
@@ -405,7 +407,7 @@ final class AppLink {
             switch self {
             case .noReply(let command): "no reply to \(command)"
             case .rejected(let reason): "the app rejected the request: \(reason)"
-            case .phaseNotReached(let phase, let last): "phase stayed \(last), expected \(phase)"
+            case .phaseNotReached(let phase, let last): "phase stayed \(last.rawValue), expected \(phase.rawValue)"
             case .typedNotReached(let typed, let last): "typed prefix stayed '\(last)', expected '\(typed)'"
             case .notReached(let what): "never reached: \(what)"
             }
@@ -449,14 +451,14 @@ final class AppLink {
     }
 
     /// Posts the inputs, then waits for `phase` when given.
-    func press(_ inputs: [AutomationInput], then phase: String? = nil) async throws -> SessionSnapshot {
+    func press(_ inputs: [AutomationInput], then phase: SessionPhase? = nil) async throws -> SessionSnapshot {
         let reply = try await send(.press(inputs))
         if let error = reply.error { throw Failure.rejected(error) }
         guard let phase else { return reply.snapshot }
         return try await waitFor(phase: phase)
     }
 
-    func waitFor(phase: String, timeout: Duration = .seconds(2)) async throws -> SessionSnapshot {
+    func waitFor(phase: SessionPhase, timeout: Duration = .seconds(2)) async throws -> SessionSnapshot {
         let until = ContinuousClock.now + timeout
         var last = try await status()
         while last.phase != phase, ContinuousClock.now < until {
@@ -486,7 +488,7 @@ final class AppLink {
             try await Task.sleep(for: .milliseconds(30))
             last = try await status()
         }
-        guard condition(last) else { throw Failure.notReached("\(what), phase \(last.phase)") }
+        guard condition(last) else { throw Failure.notReached("\(what), phase \(last.phase.rawValue)") }
         return last
     }
 
