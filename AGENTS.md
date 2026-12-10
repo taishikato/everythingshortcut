@@ -6,3 +6,34 @@ The official download is not built from this repo alone.
 It is built from the private repo `taishikato/everything-shortcut-diagnostics`, which depends on this checkout by path and adds the sink that sends diagnostics to Sentry and PostHog.
 When you have access, it is cloned next to this checkout at `../everything-shortcut-diagnostics`.
 Read its `AGENTS.md` before you touch diagnostics, `scripts/release.sh`, or a release.
+
+## Rules and what enforces them
+
+A change that looks right from one file must be right for the whole repo.
+Each rule below names what catches a break: a script, a test, or judgment, which means only a careful reader does.
+When you add a rule, add its row.
+When a script, type or test starts to enforce a rule, change its row in the same change.
+
+| Rule | Enforced by |
+| --- | --- |
+| No `@unchecked` in `Sources` or `Tests`. | `scripts/check-invariants.sh` |
+| `HintCore` imports nothing. | `scripts/check-invariants.sh` |
+| AX role strings appear only in `Sources/HintCore/RoleTable.swift`. | `scripts/check-invariants.sh` |
+| No `kAX...Role` constants; roles come from the role table. | `scripts/check-invariants.sh` |
+| The AppKit coordinate flip appears only in `Sources/HintCore/Geometry.swift`. | `scripts/check-invariants.sh` |
+| AX IPC calls appear only in `Sources/EverythingShortcutApp/Scan.swift`. | `scripts/check-invariants.sh` |
+| The system Accessibility prompt is called only from `Sources/EverythingShortcutApp/SettingsWindow.swift`. | `scripts/check-invariants.sh` |
+| A `DiagnosticRecord` is built only in `Sources/Diagnostics/UsageEvent.swift`. | `scripts/check-invariants.sh` |
+| `Diagnostics` imports only `HintCore` and `Foundation`. | `scripts/check-invariants.sh` |
+| The build, the tests and the invariants pass, and the release binary has no DEBUG automation hook. | `scripts/check.sh`, which CI runs on every push to `main` and every pull request |
+| A release starts from a clean, untagged tree that passes `scripts/check.sh`. | `scripts/release.sh` |
+| A version bump changes only the `CFBundleShortVersionString` line of `Support/Info.plist`. | `scripts/bump-version.sh`; using it instead of `plutil -replace` is judgment |
+| This repo has no network code; only the private package sends anything. | Judgment |
+| Nothing derived from Accessibility goes into a diagnostics record. | Judgment, in review of `Sources/Diagnostics/UsageEvent.swift` |
+| Every AX read during a scan respects the scan deadline. | Judgment |
+| The automation wire's phase, stop reason and surface names match on both ends. | Judgment |
+| A decision that can be tested lives in `HintCore`, not in AppKit or shell code. | Judgment; `swift test` covers `HintCore` |
+| A new check or test fails once on a planted break before you trust it. | Judgment |
+| Docs and comments say what the code does. | Judgment |
+| A fact an agent needs lives in a tracked file, not in a harness's memory. | Judgment |
+| The design notes and plans folders stay untracked, and no tracked file names them as paths. | Judgment |
