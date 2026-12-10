@@ -244,4 +244,48 @@ struct TraversalTests {
         #expect(h.found.isEmpty)
         #expect(h.stop == .budget)
     }
+
+    /// The deadline passes while a web area's search is in flight, and the search comes back unsupported.
+    /// The `.children` fallback is a second IPC and must not run.
+    @Test func noReaderCallRunsAfterTheDeadlinePassesMidSearch() {
+        let t = FakeTree()
+        t.add(1, "AXWebArea", 0, 0, 500, 500, children: [2])
+        t.add(2, "AXLink", 0, 0, 50, 20)
+        let h = t.harvest(shouldStop: { t.calls.contains("search 1") })
+        let afterDeadline = Array(t.calls.drop { $0 != "search 1" }.dropFirst())
+        #expect(afterDeadline == [], "reader calls made after the deadline passed")
+        #expect(h.stop == .budget)
+    }
+
+    @Test func noReaderCallRunsAfterTheDeadlineWhereverItPasses() {
+        func tree() -> FakeTree {
+            let t = FakeTree()
+            t.add(1, "AXWindow", 0, 0, 500, 500, children: [2, 3, 4])
+            t.add(2, "AXButton", 0, 0, 50, 20)
+            t.add(3, "AXWebArea", 0, 100, 500, 100, children: [5])
+            t.add(4, "AXWebArea", 0, 200, 500, 300)
+            t.nodes[4]?.search = [6]
+            t.add(5, "AXLink", 0, 100, 50, 20)
+            t.add(6, "AXLink", 0, 200, 50, 20)
+            return t
+        }
+        let full = tree()
+        _ = full.harvest()
+        for k in 1...full.calls.count {
+            let t = tree()
+            _ = t.harvest(shouldStop: { t.calls.count >= k })
+            #expect(t.calls.count <= k, "deadline after call \(k): \(t.calls)")
+        }
+    }
+
+    @Test func deadlineWinsWhenTheNodeLimitIsReachedAtTheSameTime() {
+        let t = FakeTree()
+        t.add(1, "AXWindow", 0, 0, 500, 500, children: [2, 3])
+        t.add(2, "AXButton", 0, 0, 50, 20)
+        t.add(3, "AXButton", 0, 30, 50, 20)
+        let h = t.harvest(maxNodes: 2, shouldStop: { t.calls.count >= 3 })
+        #expect(t.calls == ["facts 1", "children 1", "facts 2"])
+        #expect(h.nodesRead == 2)
+        #expect(h.stop == .budget)
+    }
 }
