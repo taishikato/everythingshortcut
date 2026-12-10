@@ -1,0 +1,31 @@
+{
+  "id" : "r1",
+  "snapshot" : {
+    "accessibilityTrusted" : false,
+    "appWindow" : {
+      "height" : 40,
+      "width" : 30,
+      "x" : 10,
+      "y" : 20.5
+    },
+    "hints" : [
+
+    ],
+    "lastPerform" : {
+      "act" : "click",
+      "pid" : 1,
+      "plan" : "click",
+      "surface" : "dock"
+    },
+    "overlayPanels" : [
+
+    ],
+    "phase" : "idle",
+    "trigger" : {
+      "keyCode" : 0,
+      "modifiers" : 0
+    },
+    "triggerRegistered" : false,
+    "typed" : ""
+  }
+}

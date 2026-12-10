@@ -1,4 +1,5 @@
 import Foundation
+import HintCore
 
 /// The DEBUG automation protocol between es-dev (untrusted shell) and the trusted app.
 ///
@@ -82,12 +83,11 @@ public struct RectDump: Codable, Hashable, Sendable {
 public struct HintDump: Codable, Hashable, Sendable {
     public let label: String
     public let pid: Int32
-    /// "window:<id>", "menuBar", "statusItem" or "dock".
-    public let surface: String
+    public let surface: Surface
     /// Visible frame in global display space (top-left origin).
     public let frame: RectDump
 
-    public init(label: String, pid: Int32, surface: String, frame: RectDump) {
+    public init(label: String, pid: Int32, surface: Surface, frame: RectDump) {
         self.label = label
         self.pid = pid
         self.surface = surface
@@ -104,8 +104,8 @@ public struct AppScanDump: Codable, Hashable, Sendable {
     public let roots: [String]
     public let durationMs: Double
     public let nodesRead: Int
-    /// "budget", "unresponsive" or "nodeLimit". Nil when every root was walked to the end.
-    public let stop: String?
+    /// Nil when every root was walked to the end.
+    public let stop: StopReason?
     /// Candidates before occlusion and deduplication.
     public let candidates: Int
     /// The raw search result count of each web area. Every job but an extras-only one reads the app's `AXRole` first.
@@ -113,7 +113,7 @@ public struct AppScanDump: Codable, Hashable, Sendable {
     /// Attribute name to what the probe found and did, for `AXEnhancedUserInterface` and `AXManualAccessibility`.
     public let webFlags: [String: String]
 
-    public init(pid: Int32, extrasOnly: Bool, roots: [String], durationMs: Double, nodesRead: Int, stop: String?, candidates: Int, webAreaResults: [Int], webFlags: [String: String]) {
+    public init(pid: Int32, extrasOnly: Bool, roots: [String], durationMs: Double, nodesRead: Int, stop: StopReason?, candidates: Int, webAreaResults: [Int], webFlags: [String: String]) {
         self.pid = pid
         self.extrasOnly = extrasOnly
         self.roots = roots
@@ -129,11 +129,11 @@ public struct AppScanDump: Codable, Hashable, Sendable {
     /// Extras-only jobs share two lanes, and each app that does not answer holds its lane for one
     /// messaging timeout, so with many such apps the jobs at the back of a lane never get their turn.
     /// How many apps do not answer depends on what is running, not on the scan.
-    public var wasStarved: Bool { extrasOnly && stop == "budget" && roots.isEmpty }
+    public var wasStarved: Bool { extrasOnly && stop == .budget && roots.isEmpty }
 
     /// The scan lost part of this app: a walk hit the node limit, or the budget ended a job that had
     /// started, or one that was to walk a window, a menu bar or the Dock.
-    public var wasCutShort: Bool { stop == "nodeLimit" || (stop == "budget" && !wasStarved) }
+    public var wasCutShort: Bool { stop == .nodeLimit || (stop == .budget && !wasStarved) }
 }
 
 /// A menu bar extra dropped because another app exposed one with the same frame.
@@ -169,7 +169,7 @@ public struct ScanDump: Codable, Hashable, Sendable {
 
 public struct PerformDump: Codable, Hashable, Sendable {
     public let pid: Int32
-    public let surface: String
+    public let surface: Surface
     /// The action plan, for example "raise, press" or "click".
     public let plan: String
     /// What ran, for example "press: success", "press: error -25204, then click" or "click".
@@ -177,7 +177,7 @@ public struct PerformDump: Codable, Hashable, Sendable {
     public let frontmostBefore: Bool?
     public let frontmostAfter: Bool?
 
-    public init(pid: Int32, surface: String, plan: String, act: String, frontmostBefore: Bool?, frontmostAfter: Bool?) {
+    public init(pid: Int32, surface: Surface, plan: String, act: String, frontmostBefore: Bool?, frontmostAfter: Bool?) {
         self.pid = pid
         self.surface = surface
         self.plan = plan
@@ -199,8 +199,7 @@ public struct TriggerDump: Codable, Hashable, Sendable {
 }
 
 public struct SessionSnapshot: Codable, Hashable, Sendable {
-    /// "idle", "scanning", "showing" or "performing".
-    public let phase: String
+    public let phase: SessionPhase
     public let typed: String
     /// Hints still matching `typed`. Empty unless showing.
     public let hints: [HintDump]
@@ -215,7 +214,7 @@ public struct SessionSnapshot: Codable, Hashable, Sendable {
     /// The app window in global display space. Nil while it is not on screen.
     public let appWindow: RectDump?
 
-    public init(phase: String, typed: String, hints: [HintDump], overlayPanels: [RectDump], accessibilityTrusted: Bool, triggerRegistered: Bool, trigger: TriggerDump, lastScan: ScanDump?, lastPerform: PerformDump?, appWindow: RectDump?) {
+    public init(phase: SessionPhase, typed: String, hints: [HintDump], overlayPanels: [RectDump], accessibilityTrusted: Bool, triggerRegistered: Bool, trigger: TriggerDump, lastScan: ScanDump?, lastPerform: PerformDump?, appWindow: RectDump?) {
         self.phase = phase
         self.typed = typed
         self.hints = hints
@@ -226,5 +225,66 @@ public struct SessionSnapshot: Codable, Hashable, Sendable {
         self.lastScan = lastScan
         self.lastPerform = lastPerform
         self.appWindow = appWindow
+    }
+}
+
+/// `HintCore.Phase` without its payloads.
+public enum SessionPhase: String, Codable, Hashable, Sendable {
+    case idle
+    case scanning
+    case showing
+    case performing
+}
+
+extension StopReason: Codable {
+    public var wireName: String {
+        switch self {
+        case .budget: "budget"
+        case .unresponsive: "unresponsive"
+        case .nodeLimit: "nodeLimit"
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let name = try container.decode(String.self)
+        guard let value = Self.allCases.first(where: { $0.wireName == name }) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "unknown stop \(name)")
+        }
+        self = value
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(wireName)
+    }
+}
+
+/// Not the scan's root names, which spell the extras root "statusItems".
+extension Surface: Codable {
+    public var wireName: String {
+        switch self {
+        case .window(let id): "window:\(id.raw)"
+        case .menuBar: "menuBar"
+        case .statusItem: "statusItem"
+        case .dock: "dock"
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let name = try container.decode(String.self)
+        if name.hasPrefix("window:"), let raw = UInt32(name.dropFirst("window:".count)) {
+            self = .window(WindowID(raw))
+        } else if let value = ([.menuBar, .statusItem, .dock] as [Surface]).first(where: { $0.wireName == name }) {
+            self = value
+        } else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "unknown surface \(name)")
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(wireName)
     }
 }

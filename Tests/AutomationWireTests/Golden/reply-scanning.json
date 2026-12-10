@@ -1,0 +1,124 @@
+{
+  "id" : "r1",
+  "snapshot" : {
+    "accessibilityTrusted" : true,
+    "hints" : [
+
+    ],
+    "lastPerform" : {
+      "act" : "press: success",
+      "frontmostAfter" : true,
+      "frontmostBefore" : false,
+      "pid" : 101,
+      "plan" : "raise, press",
+      "surface" : "window:42"
+    },
+    "lastScan" : {
+      "apps" : [
+        {
+          "candidates" : 5,
+          "durationMs" : 12.25,
+          "extrasOnly" : false,
+          "nodesRead" : 300,
+          "pid" : 101,
+          "roots" : [
+            "menuBar",
+            "window:42",
+            "statusItems",
+            "dock"
+          ],
+          "webAreaResults" : [
+            3,
+            0
+          ],
+          "webFlags" : {
+            "AXEnhancedUserInterface" : "set",
+            "AXManualAccessibility" : "unresponsive"
+          }
+        },
+        {
+          "candidates" : 0,
+          "durationMs" : 1,
+          "extrasOnly" : true,
+          "nodesRead" : 0,
+          "pid" : 102,
+          "roots" : [
+
+          ],
+          "stop" : "budget",
+          "webAreaResults" : [
+
+          ],
+          "webFlags" : {
+
+          }
+        },
+        {
+          "candidates" : 1,
+          "durationMs" : 2,
+          "extrasOnly" : true,
+          "nodesRead" : 4,
+          "pid" : 103,
+          "roots" : [
+            "statusItems"
+          ],
+          "stop" : "unresponsive",
+          "webAreaResults" : [
+
+          ],
+          "webFlags" : {
+
+          }
+        },
+        {
+          "candidates" : 2,
+          "durationMs" : 3,
+          "extrasOnly" : false,
+          "nodesRead" : 5000,
+          "pid" : 104,
+          "roots" : [
+            "window:7"
+          ],
+          "stop" : "nodeLimit",
+          "webAreaResults" : [
+
+          ],
+          "webFlags" : {
+
+          }
+        }
+      ],
+      "candidates" : 9,
+      "candidatesBeforeOcclusion" : 78,
+      "droppedStatusItems" : [
+        {
+          "droppedPid" : 103,
+          "frame" : {
+            "height" : 40,
+            "width" : 30,
+            "x" : 10,
+            "y" : 20.5
+          },
+          "keptPid" : 101
+        }
+      ],
+      "durationMs" : 123.5,
+      "nodesRead" : 456
+    },
+    "overlayPanels" : [
+      {
+        "height" : 40,
+        "width" : 30,
+        "x" : 10,
+        "y" : 20.5
+      }
+    ],
+    "phase" : "scanning",
+    "trigger" : {
+      "keyCode" : 49,
+      "modifiers" : 3
+    },
+    "triggerRegistered" : true,
+    "typed" : ""
+  }
+}

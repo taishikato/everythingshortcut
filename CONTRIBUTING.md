@@ -15,13 +15,22 @@ For a larger change, open an issue first so we can agree on the approach.
 swift build
 swift test
 scripts/check-invariants.sh
+scripts/check-invariants-selftest.sh
+scripts/check-doc-paths.sh
+scripts/check-doc-paths-selftest.sh
 scripts/bundle.sh debug      # or release
 open build/EverythingShortcut.app
 ```
 
 `swift test` covers the pure core and needs no permissions.
 `scripts/check-invariants.sh` fails when a single-source-of-truth rule breaks, such as AX role strings appearing outside `RoleTable.swift`.
-`scripts/check.sh` runs those three, compiles a release build, and fails if that binary contains the DEBUG automation hook.
+A rule also fails when a path it names is missing, so a rename cannot make it pass on nothing.
+`scripts/check-invariants-selftest.sh` plants violations in a copy of the tree and fails unless each one fails exactly the rules it should.
+It also fails when a rule has no plant, so add one when you add a rule.
+`scripts/check-doc-paths.sh` fails when a tracked file names a `Sources`, `Tests`, `scripts` or `Support` path that is not tracked, or names a folder that stays out of the repo.
+It reads the working tree, so stage a new file before you run it.
+`scripts/check-doc-paths-selftest.sh` proves it the same way, with uncommitted plants in a scratch repo.
+`scripts/check.sh` runs those six, compiles a release build, and fails if that binary contains the DEBUG automation hook.
 `scripts/release.sh` runs it before it builds the download.
 GitHub Actions runs it on every push to `main` and on every pull request.
 `scripts/bundle.sh` writes `build/EverythingShortcut.app` and signs it last.
@@ -97,6 +106,7 @@ xcrun notarytool store-credentials everything-shortcut --team-id <your team id>
 ### Diagnostics in the download
 
 This repo has no network code.
+`scripts/check-invariants.sh` fails on a transport API, a web URL literal or a package dependency.
 The app takes an optional `DiagnosticsSink` through `runEverythingShortcut(diagnostics:)`, and the build from this repo passes none, so it shows no Diagnostics setting and sends nothing.
 The official download is built from a private package that depends on this checkout by path and passes a sink that sends to Sentry and PostHog:
 
@@ -107,7 +117,7 @@ ES_APP_PACKAGE=../everything-shortcut-diagnostics scripts/release.sh
 `scripts/bundle.sh` then builds the app binary from that package's `EverythingShortcutDistribution` product, and refuses a package that depends on another checkout.
 `scripts/release.sh` also requires that package to be a clean git work tree, writes its commit into the tag message, and runs its `scripts/release-hook.sh` with the version and the dSYM zip.
 The sink sends the records the app hands it and adds no events of its own.
-Every record is built in `Sources/Diagnostics/UsageEvent.swift`, and `scripts/check-invariants.sh` fails when one is built anywhere else, so that file is the complete list of usage events and their fields.
+Every record is built in `Sources/Diagnostics/UsageEvent.swift`, the only file that can call `DiagnosticRecord`'s init, so that file is the complete list of usage events and their fields.
 Nothing derived from Accessibility goes into a record: no label text, element or window titles, window ids, app names or keystrokes.
 The analytics SDK adds the macOS version, the processor type and its own version to each event, and crash reports carry the crash reporter's device details.
 README.md says so too, so update both when the sink changes what it adds.
