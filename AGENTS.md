@@ -9,10 +9,10 @@ Read its `AGENTS.md` before you touch diagnostics, `scripts/release.sh`, or a re
 
 ## Rules and what enforces them
 
-Each rule below names what catches a break: a script, a test, or judgment.
+Each rule below names what catches a break: a script, the compiler through a type, a test, or judgment.
 Judgment means only a careful reader catches it.
 When you add a rule, add its row.
-When a script, type or test starts to enforce a rule, change its row in the same change.
+When a script, a type or a test starts to enforce a rule, change its row in the same change.
 
 | Rule | Enforced by |
 | --- | --- |
