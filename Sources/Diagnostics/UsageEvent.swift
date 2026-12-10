@@ -6,18 +6,15 @@ public enum DiagnosticValue: Hashable, Sendable {
     case bool(Bool)
 }
 
-/// One anonymous usage record, ready for a sink. Its init is fileprivate, so only this file can build one,
-/// and this file is the whole list of what can leave the Mac.
+/// One anonymous usage record, ready for a sink. Only this file can build one,
+/// so it is the whole list of what can leave the Mac.
 public struct DiagnosticRecord: Hashable, Sendable {
-    // Stored privately, so an extension in another file cannot build one by assigning them.
-    private let storedName: String
-    private let storedProperties: [String: DiagnosticValue]
-    public var name: String { storedName }
-    public var properties: [String: DiagnosticValue] { storedProperties }
+    public private(set) var name: String
+    public private(set) var properties: [String: DiagnosticValue]
 
     fileprivate init(name: String, properties: [String: DiagnosticValue]) {
-        storedName = name
-        storedProperties = properties
+        self.name = name
+        self.properties = properties
     }
 }
 
