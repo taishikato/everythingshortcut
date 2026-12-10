@@ -93,6 +93,16 @@ struct WindowMatchingTests {
         #expect(app.reads == ["id 10", "id 20"])
     }
 
+    @Test func anUnresponsiveIdReadLeavesNoFrameRead() {
+        let app = App()
+        app.ids = [20: .failure(.unresponsive)]
+        app.frames = [30: .success(window(3, 400).bounds)]
+        let result = app.match([window(3, 400)], handles: [30, 20])
+        #expect(pairs(result).isEmpty)
+        #expect(result.stop == .unresponsive)
+        #expect(app.reads == ["id 30", "id 20"], "the app stopped answering, so the frame of the handle without an id was not read")
+    }
+
     @Test func anUnresponsiveAppEndsFrameReadsAtOnce() {
         let app = App()
         app.frames = [30: .failure(.unresponsive), 40: .success(window(4, 600).bounds)]
