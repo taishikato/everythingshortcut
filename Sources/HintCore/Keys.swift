@@ -21,7 +21,7 @@ public enum VirtualKey {
     public static let escape: UInt16 = 53
     public static let delete: UInt16 = 51
 
-    /// The key codes a trigger may use, the range of the kVK_* constants.
+    /// The key codes a trigger may use. Every kVK_* constant falls in this range.
     public static let codes: Range<UInt16> = 0..<128
 
     /// The name of a key that types no printable character, as macOS menus write it.
