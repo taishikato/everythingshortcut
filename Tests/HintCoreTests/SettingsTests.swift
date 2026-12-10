@@ -14,6 +14,15 @@ struct TriggerValidationTests {
         #expect(HotKey.validated(keyCode: VirtualKey.delete, modifiers: [.control, .option]) == .failure(.reservedKey))
     }
 
+    @Test func aValidTriggerIsTheTriggerTheNextLaunchReadsBack() {
+        for code: UInt16 in [0, 127, 128, 200, .max] {
+            guard let trigger = try? HotKey.validated(keyCode: code, modifiers: [.command]).get() else { continue }
+            #expect(UserSettings(stored: UserSettings(trigger: trigger).stored).trigger == trigger, "code \(code)")
+        }
+        #expect((try? HotKey.validated(keyCode: 127, modifiers: [.command]).get()) != nil)
+        #expect((try? HotKey.validated(keyCode: 200, modifiers: [.command]).get()) == nil)
+    }
+
     @Test func everyValidTriggerPassesThroughRoutingAndNoTypedKeyDoes() throws {
         let trigger = try HotKey.validated(keyCode: 38, modifiers: [.control, .option, .command]).get()
         func route(_ code: UInt16, _ mods: Modifiers, _ c: Character?) -> TapVerdict {
