@@ -2,7 +2,6 @@ import Diagnostics
 import Foundation
 import Observation
 
-/// The app's observable face of `DiagnosticsGate`, which decides what reaches the sink.
 @MainActor
 @Observable
 final class DiagnosticsReporter {

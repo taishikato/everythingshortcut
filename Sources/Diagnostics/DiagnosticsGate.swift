@@ -1,6 +1,5 @@
 import Foundation
 
-/// Where the sharing switch and the install id live. The app keeps them in `UserDefaults`; tests keep them in memory.
 @MainActor
 package protocol DiagnosticsSettings: AnyObject {
     var shareDiagnostics: Bool { get set }
@@ -35,7 +34,6 @@ package struct DiagnosticsGate {
         sink.setSharing(sharing, installID: link.installID)
     }
 
-    /// Nil without a sink, which is what hides the Diagnostics section.
     package var privacyPolicy: URL? { link?.sink.privacyPolicy }
 
     package mutating func setSharing(_ on: Bool) {
