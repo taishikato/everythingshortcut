@@ -25,12 +25,12 @@ private final class FakeSink: DiagnosticsSink {
 @MainActor
 struct DiagnosticsGateTests {
     @Test func withoutASinkNothingIsSentAndNoInstallIDIsRead() {
-        let settings = FakeSettings(sharing: false)
+        let settings = FakeSettings(sharing: true)
         var gate = DiagnosticsGate(sink: nil, settings: settings, appVersion: "1.2.3")
+        #expect(!gate.sharing, "a stored true does not turn sharing on without a sink")
         gate.report(.appLaunched)
-        gate.setSharing(true)
-        #expect(!gate.sharing)
-        #expect(!settings.shareDiagnostics, "no write without a sink")
+        gate.setSharing(false)
+        #expect(settings.shareDiagnostics, "no write without a sink")
         #expect(gate.privacyPolicy == nil)
         #expect(settings.installIDReads == 0)
     }
