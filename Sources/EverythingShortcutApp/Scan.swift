@@ -250,20 +250,11 @@ actor AppProbe {
     }
 
     /// Pairs each planned window with its AX window: by `_AXUIElementGetWindow` id, else by an equal frame.
-    /// `WindowMatching.pair` decides, and reads each unidentified window's frame at most once, under the deadline.
+    /// `WindowMatching.pair` decides, and makes every id and frame read under the deadline.
     private func match(_ planned: [WindowInfo], among axWindows: [AXUIElement], shouldStop: () -> Bool) -> WindowMatching.Result<AXUIElement> {
-        var byID: [WindowID: AXUIElement] = [:]
-        var unidentified: [AXUIElement] = []
-        for window in axWindows {
-            var id: CGWindowID = 0
-            if _AXUIElementGetWindow(window, &id) == .success, id != 0 {
-                byID[WindowID(id)] = window
-            } else {
-                unidentified.append(window)
-            }
-        }
-        return WindowMatching.pair(
-            planned: planned, identified: byID, unidentified: unidentified,
+        WindowMatching.pair(
+            planned: planned, handles: axWindows,
+            windowID: { (window: AXUIElement) throws(ReadError) -> WindowID? in try reader.windowID(of: window) },
             frame: { (window: AXUIElement) throws(ReadError) -> GlobalRect? in try reader.facts(of: window).frame },
             shouldStop: shouldStop
         )
@@ -488,6 +479,16 @@ private struct AXReader: ElementReader {
         try copy(element, attribute) as? [AXUIElement]
     }
 
+    /// One IPC: `_AXUIElementGetWindow` is a Mach round trip to the app, bounded by the messaging timeout
+    /// (measured: a stopped app holds it for the whole timeout, then it answers `cannotComplete`).
+    /// Nil when the window has no id.
+    func windowID(of window: AXUIElement) throws(ReadError) -> WindowID? {
+        var id: CGWindowID = 0
+        let error = _AXUIElementGetWindow(window, &id)
+        guard error == .success else { throw ReadError(error) }
+        return id == 0 ? nil : WindowID(id)
+    }
+
     /// Empty when the element advertises nothing or does not answer.
     func actionNames(_ element: AXUIElement) -> [String] {
         var names: CFArray?
@@ -523,6 +524,8 @@ extension ReadError {
 }
 
 /// Private HIServices call used by yabai, AltTab and Rectangle to map an AX window to its CGWindowID.
+/// For another process it is a MIG round trip (`_AXMIGGetWindow`, then `mach_msg`) with the element's
+/// messaging timeout, so it is read only through `AXReader.windowID(of:)`, under the deadline.
 /// The probe falls back to frame matching when it fails.
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
