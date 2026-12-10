@@ -199,6 +199,19 @@ struct WindowStackTests {
         #expect(Visibility.pointsToHitTest([onA], snapshot: s, displays: Sample.displays, selfPID: Sample.me) == [p])
     }
 
+    @Test func aClickThroughStatusPanelHidesOnlyTheExtrasItTakesClicksFor() {
+        let notch = Sample.w(60, PID(50), "Notch", layer: 27, 0, 0, 1512, 982)
+        let tint = Sample.w(62, PID(52), "Tint", layer: WindowLayer.status, 0, 0, 1512, 33)
+        let s = Sample.passingClicks(WindowSnapshot(windows: [notch, tint] + Sample.unlocked.windows), [notch.id, tint.id])
+        let onWifi = Candidate(target: 1, pid: Sample.menuExtraApp, surface: .statusItem, frame: GlobalRect(x: 1410, y: 11, width: 20, height: 10))
+        let p = onWifi.hitPoint
+        func kept(_ target: WindowID) -> [Int] {
+            Visibility.filter([onWifi], snapshot: s, displays: Sample.displays, selfPID: Sample.me, controlCenter: Sample.controlCenter, clickTargets: [p: target]).candidates.map(\.target)
+        }
+        #expect(kept(Sample.wifi.id) == [1], "the click passes both panels and reaches the extra behind them")
+        #expect(kept(notch.id).isEmpty, "the panel in front takes the click, so the extra is hidden")
+    }
+
     @Test func alphaZeroAndOwnWindowsDoNotOcclude() {
         let s = Sample.unlocked
         #expect(Visibility.isVisible(GlobalPoint(x: 50, y: 10), surface: .menuBar, pid: Sample.appA, in: s, selfPID: Sample.me))

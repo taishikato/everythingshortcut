@@ -259,7 +259,8 @@ public enum Visibility {
         for w in snapshot.windows where w.bounds.contains(point) {
             if surface.isAnchor(w, pid: pid) {
                 guard w.passesClicks, let target = clickTargets[point] else { return true }
-                return target == w.id
+                if target == w.id { return true }
+                continue
             }
             if w.occludes(selfPID: selfPID) { return false }
             if w.passesClicks, clickTargets[point] == w.id { return false }
