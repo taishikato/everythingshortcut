@@ -49,6 +49,20 @@ Run it unlocked, on a desktop Space, because a full-screen Space hides the fixtu
 It types real keystrokes, so leave the keyboard and mouse alone while it runs.
 The automation hook exists only in DEBUG builds.
 
+These hold for the e2e run and for any check that drives the app through the automation hook:
+
+- Posted keys and clicks land in whatever window is frontmost, so they can edit or submit someone else's work.
+  Check the frontmost app with `lsappinfo info -only name $(lsappinfo front)` before you post Escape or Return.
+  Take a screenshot right before each automated click, to confirm the target window is still in front.
+- When the frontmost app is full-screen, an app started with `open` lands on that full-screen Space, and an automated action can switch Spaces.
+- A locked screen or a full-screen Space shows up in the fixture checks as `listed: false` and `phase stayed idle`.
+  Letting the fixture windows join all Spaces does not help.
+- An app started with `open` from a sandboxed shell never writes its `UserDefaults`, and nothing reports an error.
+  Check persisted settings from a shell without the sandbox, and clean up with `defaults delete com.taishikato.EverythingShortcut`.
+- The check "no app's scan stopped on the budget" is load-sensitive.
+  It has failed at 302 ms with unresponsive helper processes and passed at 209 and 221 ms on the same Mac.
+  Rerun it on an idle machine before you debug the scan.
+
 ## Release
 
 ```sh
