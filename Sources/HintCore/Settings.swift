@@ -18,10 +18,10 @@ public struct UserSettings: Hashable, Sendable {
     }
 
     private static func trigger(_ stored: StoredSettings) -> HotKey? {
-        guard let code = stored.triggerKeyCode, (0..<128).contains(code),
+        guard let code = stored.triggerKeyCode.flatMap(UInt16.init(exactly:)),
               let bits = stored.triggerModifiers, (0...Int(Modifiers.all.rawValue)).contains(bits)
         else { return nil }
-        return try? HotKey.validated(keyCode: UInt16(code), modifiers: Modifiers(rawValue: UInt8(bits))).get()
+        return try? HotKey.validated(keyCode: code, modifiers: Modifiers(rawValue: UInt8(bits))).get()
     }
 }
 

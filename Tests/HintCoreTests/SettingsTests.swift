@@ -20,7 +20,8 @@ struct TriggerValidationTests {
             #expect(UserSettings(stored: UserSettings(trigger: trigger).stored).trigger == trigger, "code \(code)")
         }
         #expect((try? HotKey.validated(keyCode: 127, modifiers: [.command]).get()) != nil)
-        #expect((try? HotKey.validated(keyCode: 200, modifiers: [.command]).get()) == nil)
+        #expect(HotKey.validated(keyCode: 200, modifiers: [.command]) == .failure(.unsupportedKey))
+        #expect(HotKey.validated(keyCode: 200, modifiers: []) == .failure(.unsupportedKey), "no modifier fixes this key")
     }
 
     @Test func everyValidTriggerPassesThroughRoutingAndNoTypedKeyDoes() throws {
@@ -76,7 +77,7 @@ struct UserSettingsTests {
 
     @Test func aBadTriggerFallsBackToStandard() {
         let cases: [(Int?, Int?)] = [
-            (nil, 13), (38, nil), (-1, 13), (128, 13), (38, -1), (38, 16), (38, 256), (38, 0), (38, 2), (53, 1), (51, 1),
+            (nil, 13), (38, nil), (-1, 13), (128, 13), (70000, 13), (38, -1), (38, 16), (38, 256), (38, 0), (38, 2), (53, 1), (51, 1),
         ]
         for (code, mods) in cases {
             let parsed = UserSettings(stored: stored(code, mods))

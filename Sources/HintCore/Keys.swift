@@ -21,6 +21,9 @@ public enum VirtualKey {
     public static let escape: UInt16 = 53
     public static let delete: UInt16 = 51
 
+    /// The key codes a trigger may use, the range of the kVK_* constants.
+    public static let codes: Range<UInt16> = 0..<128
+
     /// The name of a key that types no printable character, as macOS menus write it.
     /// Nil for keys whose name is their character in the current layout.
     public static func name(for keyCode: UInt16) -> String? { names[keyCode] }
@@ -52,6 +55,7 @@ public struct HotKey: Hashable, Sendable {
     /// anything else, so a chord without a shortcut modifier would shadow label typing, and an Escape or
     /// Delete chord would shadow cancel or Backspace.
     public static func validated(keyCode: UInt16, modifiers: Modifiers) -> Result<HotKey, TriggerError> {
+        if !VirtualKey.codes.contains(keyCode) { return .failure(.unsupportedKey) }
         if keyCode == VirtualKey.escape || keyCode == VirtualKey.delete { return .failure(.reservedKey) }
         if modifiers.isDisjoint(with: .shortcut) { return .failure(.needsModifier) }
         return .success(HotKey(keyCode: keyCode, modifiers: modifiers))
@@ -72,12 +76,14 @@ public struct HotKey: Hashable, Sendable {
 public enum TriggerError: Error, Hashable, Sendable {
     case needsModifier
     case reservedKey
+    case unsupportedKey
 
     /// One line for the inline error label in Settings.
     public var message: String {
         switch self {
         case .needsModifier: "Hold ⌃, ⌥ or ⌘ with the key."
         case .reservedKey: "Escape and Delete can't be the shortcut. Labels use them."
+        case .unsupportedKey: "This key can't be the shortcut. Pick another one."
         }
     }
 }
