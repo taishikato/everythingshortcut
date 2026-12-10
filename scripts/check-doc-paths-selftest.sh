@@ -48,22 +48,20 @@ run() {
   fi
 }
 append() { printf '\n%s\n' "$2" >>"$1"; }
-# Renames bump-version.sh where a file names it, so the file names a script that does not exist.
-stale() { sed -i '' 's|bump-version\.sh|bump.sh|' "$1" && grep -q '/bump\.sh' "$1"; }
+name_missing_script() { sed -i '' 's|bump-version\.sh|bump.sh|' "$1" && grep -q '/bump\.sh' "$1"; }
 
 R_PATHS='tracked files name only tracked repo paths'
 R_FOLDERS='no tracked file names a folder that stays untracked'
-# The folder names are built here so that this file never spells them as paths.
 design_notes=docs
 plan_notes=plans
 nl='
 '
 
 run baseline "" ":"
-run edited-reference "$R_PATHS" "stale AGENTS.md"
+run edited-reference "$R_PATHS" "name_missing_script AGENTS.md"
 run deleted-file "$R_PATHS" "rm scripts/bump-version.sh"
-run untracked-file "" "cp AGENTS.md NOTES.md && stale NOTES.md"
-run staged-file "$R_PATHS" "cp AGENTS.md NOTES.md && stale NOTES.md && git add NOTES.md"
+run untracked-file "" "cp AGENTS.md NOTES.md && name_missing_script NOTES.md"
+run staged-file "$R_PATHS" "cp AGENTS.md NOTES.md && name_missing_script NOTES.md && git add NOTES.md"
 run allowlist-is-per-file "$R_PATHS" "cp CONTRIBUTING.md NOTES.md && git add NOTES.md"
 run other-repo-path "" "append README.md 'See ../everything-shortcut-diagnostics/scripts/release-hook.sh.'"
 run design-folder "$R_FOLDERS" "append README.md 'See $design_notes/design.md.'"
