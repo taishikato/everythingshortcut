@@ -60,7 +60,7 @@ These hold for the e2e run and for any check that drives the app through the aut
 - An app started with `open` from a sandboxed shell never writes its `UserDefaults`, and nothing reports an error.
   Check persisted settings from a shell without the sandbox, and clean up with `defaults delete com.taishikato.EverythingShortcut`.
 - The check "no app's scan stopped on the budget" is load-sensitive.
-  It has failed at 302 ms with unresponsive helper processes and passed at 209 and 221 ms on the same Mac.
+  Unresponsive helper processes have pushed a scan just past the budget on a Mac where an idle scan took about 210 ms.
   Rerun it on an idle machine before you debug the scan.
 
 ## Release
@@ -71,7 +71,7 @@ scripts/release.sh
 
 The script builds a universal (Apple silicon and Intel) release bundle with `scripts/bundle.sh dist`, signs it with a Developer ID Application identity and the hardened runtime, notarizes it, staples the ticket, and writes `build/release/EverythingShortcut-<version>.zip`.
 It takes the version from `CFBundleShortVersionString` in `Support/Info.plist`, so bump that first with `scripts/bump-version.sh 0.1.1`, and commit the change.
-The script edits that one line and refuses a version that is not `MAJOR.MINOR.PATCH`.
+`scripts/bump-version.sh` edits that one line, and refuses a version that is not `MAJOR.MINOR.PATCH` or that equals the current one.
 Do not use `plutil -replace`, because it rewrites the whole file in its own key order.
 `scripts/bundle.sh` copies the same value into `CFBundleVersion`, so there is no separate build number.
 `ES_DIST_IDENTITY` picks another signing identity.

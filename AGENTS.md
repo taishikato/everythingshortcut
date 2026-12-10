@@ -9,8 +9,8 @@ Read its `AGENTS.md` before you touch diagnostics, `scripts/release.sh`, or a re
 
 ## Rules and what enforces them
 
-A change that looks right from one file must be right for the whole repo.
-Each rule below names what catches a break: a script, a test, or judgment, which means only a careful reader does.
+Each rule below names what catches a break: a script, a test, or judgment.
+Judgment means only a careful reader catches it.
 When you add a rule, add its row.
 When a script, type or test starts to enforce a rule, change its row in the same change.
 
@@ -36,4 +36,4 @@ When a script, type or test starts to enforce a rule, change its row in the same
 | A new check or test fails once on a planted break before you trust it. | Judgment |
 | Docs and comments say what the code does. | Judgment |
 | A fact an agent needs lives in a tracked file, not in a harness's memory. | Judgment |
-| The design notes and plans folders stay untracked, and no tracked file names them as paths. | Judgment |
+| The design notes and plans folders stay untracked, and no tracked doc, script or source file names them as paths. | Judgment |

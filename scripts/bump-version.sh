@@ -1,7 +1,5 @@
 #!/bin/bash
-# Sets CFBundleShortVersionString in Support/Info.plist and changes no other line.
 # `plutil -replace` would rewrite the whole file in its own key order, so this edits the one line with sed.
-# It refuses a version that is not MAJOR.MINOR.PATCH or that equals the current one, and it leaves the commit to you.
 #
 # usage: scripts/bump-version.sh <version>    for example scripts/bump-version.sh 0.2.4
 set -euo pipefail
@@ -27,13 +25,16 @@ if [ "$(grep -c "<key>$key</key>" "$plist")" -ne 1 ]; then
   exit 1
 fi
 
-# The value is the <string> line right after the key.
+replace_string_after_key() {
+  sed "/<key>$1<\/key>/{
+n
+s|<string>[^<]*</string>|<string>$2</string>|
+}" "$3"
+}
+
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-sed "/<key>$key<\/key>/{
-n
-s|<string>[^<]*</string>|<string>$version</string>|
-}" "$plist" >"$tmp"
+replace_string_after_key "$key" "$version" "$plist" >"$tmp"
 
 # sed exits 0 even when nothing matched, so prove the edit before it replaces the file.
 changed=$(diff "$plist" "$tmp" | grep -c '^>' || true)
