@@ -21,6 +21,7 @@ open build/EverythingShortcut.app
 
 `swift test` covers the pure core and needs no permissions.
 `scripts/check-invariants.sh` fails when a single-source-of-truth rule breaks, such as AX role strings appearing outside `RoleTable.swift`.
+A rule also fails when a path it names is missing, so a rename cannot make it pass on nothing.
 `scripts/check.sh` runs those three, compiles a release build, and fails if that binary contains the DEBUG automation hook.
 `scripts/release.sh` runs it before it builds the download.
 GitHub Actions runs it on every push to `main` and on every pull request.
@@ -97,6 +98,7 @@ xcrun notarytool store-credentials everything-shortcut --team-id <your team id>
 ### Diagnostics in the download
 
 This repo has no network code.
+`scripts/check-invariants.sh` fails on a transport API, a web URL literal or a package dependency.
 The app takes an optional `DiagnosticsSink` through `runEverythingShortcut(diagnostics:)`, and the build from this repo passes none, so it shows no Diagnostics setting and sends nothing.
 The official download is built from a private package that depends on this checkout by path and passes a sink that sends to Sentry and PostHog:
 
