@@ -79,8 +79,7 @@ public enum Traversal {
     /// - Breadth-first order visits toolbars and sidebars before deep document content, so a walk
     ///   cut short by the budget or node limit still returns the shallow controls.
     /// - `shouldStop` is checked before every IPC. Cancellation and the scan deadline both feed it.
-    ///   The walk reaches the reader only through `LimitedReader`, which makes that check and the
-    ///   node-limit check, so no call site can skip them.
+    ///   It is checked before the node limit, so a read that reaches both reports `.budget`.
     /// - `.unresponsive` from any call ends the walk with the partial result.
     /// - Everything found under a `.searchPredicate` container is `.web`, whether it came from the
     ///   search or from the `.children` fallback. Everything else is `.native`.
@@ -102,7 +101,7 @@ public enum Traversal {
         }
     }
 
-    /// The walk itself. It holds neither the raw reader nor `shouldStop`, only the limited reader.
+    /// Split from `harvest` so the walk cannot reach the raw reader or `shouldStop`.
     private static func walk<R: ElementReader>(
         root: R.Element,
         clip: GlobalRect,
@@ -189,9 +188,8 @@ public enum Traversal {
     }
 }
 
-/// The walk's only way to the reader. Before each IPC it checks the deadline, then for `facts` the
-/// node limit, and throws instead of calling. So a call made past either limit, a fallback included,
-/// costs nothing, and a read that reaches both at once stops on the deadline.
+/// The walk's only path to the reader, so no IPC runs once `shouldStop` fires, or for `facts` once
+/// the node limit is reached. `shouldStop` goes first so a read that reaches both reports `.budget`.
 private struct LimitedReader<R: ElementReader> {
     enum Failure: Error {
         case pastDeadline

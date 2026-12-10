@@ -257,7 +257,6 @@ struct TraversalTests {
         #expect(h.stop == .budget)
     }
 
-    /// Wherever the deadline passes, the walk makes no reader call after it.
     @Test func noReaderCallRunsAfterTheDeadlineWhereverItPasses() {
         func tree() -> FakeTree {
             let t = FakeTree()
@@ -279,7 +278,6 @@ struct TraversalTests {
         }
     }
 
-    /// When the deadline passes on the read that also reaches the node limit, the walk reports the deadline.
     @Test func deadlineWinsWhenTheNodeLimitIsReachedAtTheSameTime() {
         let t = FakeTree()
         t.add(1, "AXWindow", 0, 0, 500, 500, children: [2, 3])
