@@ -79,6 +79,8 @@ public enum Traversal {
     /// - Breadth-first order visits toolbars and sidebars before deep document content, so a walk
     ///   cut short by the budget or node limit still returns the shallow controls.
     /// - `shouldStop` is checked before every IPC. Cancellation and the scan deadline both feed it.
+    ///   The walk reaches the reader only through `LimitedReader`, which makes that check and the
+    ///   node-limit check, so no call site can skip them.
     /// - `.unresponsive` from any call ends the walk with the partial result.
     /// - Everything found under a `.searchPredicate` container is `.web`, whether it came from the
     ///   search or from the `.children` fallback. Everything else is `.native`.
@@ -91,41 +93,63 @@ public enum Traversal {
         isFullyCovered: (GlobalRect) -> Bool,
         shouldStop: () -> Bool
     ) -> Harvest<R.Element> {
+        withoutActuallyEscaping(shouldStop) { shouldStop in
+            walk(
+                root: root, clip: clip,
+                reader: LimitedReader(reader: reader, maxNodes: maxNodes, shouldStop: shouldStop),
+                roles: roles, isFullyCovered: isFullyCovered
+            )
+        }
+    }
+
+    /// The walk itself. It holds neither the raw reader nor `shouldStop`, only the limited reader.
+    private static func walk<R: ElementReader>(
+        root: R.Element,
+        clip: GlobalRect,
+        reader: LimitedReader<R>,
+        roles: RoleTable,
+        isFullyCovered: (GlobalRect) -> Bool
+    ) -> Harvest<R.Element> {
+        var reader = reader
         var result = Harvest<R.Element>()
         var queue: [(element: R.Element, clip: GlobalRect, content: ElementContent)] = [(root, clip, .native)]
         var head = 0
 
+        func record(_ failure: LimitedReader<R>.Failure) {
+            switch failure {
+            case .pastDeadline: result.stop = .budget
+            case .nodeLimit: result.stop = .nodeLimit
+            case .read(.unresponsive): result.stop = .unresponsive
+            case .read: break
+            }
+        }
+
         /// Nil skips the node and its subtree: the read failed, the frame lies outside `clip`, or a
         /// window in front hides all of it.
         func read(_ element: R.Element, within clip: GlobalRect) -> (NodeFacts, Placement)? {
-            if shouldStop() { result.stop = .budget; return nil }
-            if result.nodesRead >= maxNodes { result.stop = .nodeLimit; return nil }
-            do throws(ReadError) {
+            do throws(LimitedReader<R>.Failure) {
                 let facts = try reader.facts(of: element)
-                result.nodesRead += 1
                 guard let frame = facts.frame, !frame.isEmpty else { return (facts, .frameless) }
                 let visible = frame.intersection(clip)
                 return visible.isEmpty || isFullyCovered(visible) ? nil : (facts, .visible(visible))
             } catch {
-                result.nodesRead += 1
-                if error == .unresponsive { result.stop = .unresponsive }
+                record(error)
                 return nil
             }
         }
 
         func children(of element: R.Element, from source: ChildrenSource) -> (elements: [R.Element], terminal: Bool)? {
-            if shouldStop() { result.stop = .budget; return nil }
-            do throws(ReadError) {
+            do throws(LimitedReader<R>.Failure) {
                 if case .searchPredicate = source {
-                    do throws(ReadError) {
+                    do throws(LimitedReader<R>.Failure) {
                         return (try reader.children(of: element, from: source), true)
-                    } catch where error == .unsupported {
+                    } catch .read(.unsupported) {
                         return (try reader.children(of: element, from: .children), false)
                     }
                 }
                 return (try reader.children(of: element, from: source), false)
             } catch {
-                if error == .unresponsive { result.stop = .unresponsive }
+                record(error)
                 return nil
             }
         }
@@ -160,7 +184,43 @@ public enum Traversal {
                 }
             }
         }
+        result.nodesRead = reader.nodesRead
         return result
+    }
+}
+
+/// The walk's only way to the reader. Before each IPC it checks the deadline, then for `facts` the
+/// node limit, and throws instead of calling. So a call made past either limit, a fallback included,
+/// costs nothing, and a read that reaches both at once stops on the deadline.
+private struct LimitedReader<R: ElementReader> {
+    enum Failure: Error {
+        case pastDeadline
+        case nodeLimit
+        case read(ReadError)
+    }
+
+    private let reader: R
+    private let maxNodes: Int
+    private let shouldStop: () -> Bool
+    /// `facts` IPCs made, failed ones included.
+    private(set) var nodesRead = 0
+
+    init(reader: R, maxNodes: Int, shouldStop: @escaping () -> Bool) {
+        self.reader = reader
+        self.maxNodes = maxNodes
+        self.shouldStop = shouldStop
+    }
+
+    mutating func facts(of element: R.Element) throws(Failure) -> NodeFacts {
+        if shouldStop() { throw .pastDeadline }
+        if nodesRead >= maxNodes { throw .nodeLimit }
+        nodesRead += 1
+        do throws(ReadError) { return try reader.facts(of: element) } catch { throw .read(error) }
+    }
+
+    func children(of element: R.Element, from source: ChildrenSource) throws(Failure) -> [R.Element] {
+        if shouldStop() { throw .pastDeadline }
+        do throws(ReadError) { return try reader.children(of: element, from: source) } catch { throw .read(error) }
     }
 }
 
