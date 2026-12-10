@@ -77,7 +77,7 @@ run net-urlsession "$R_NET" "append $APP/Overlay.swift 'let plantedSession = URL
 run net-import-network "$R_NET" "prepend $APP/Overlay.swift 'import Network'"
 run net-url-literal "$R_NET" "append $APP/Overlay.swift 'let plantedURL = URL(string: \"https://example.com/ingest\")!'"
 run net-package-dep "$R_NET" "sed -i '' 's|^    platforms: \[.macOS(.v15)\],|&\\$nl    dependencies: [.package(url: \"https://github.com/getsentry/sentry-cocoa\", from: \"8.0.0\")],|' Package.swift && grep -q '\.package(url:' Package.swift"
-run missing-hintcore "$R_CORE_IMPORT$nl$R_ROLES$nl$R_FLIP" "mv Sources/HintCore Sources/Core"
+run missing-hintcore "$R_CORE_IMPORT$nl$R_ROLES$nl$R_FLIP" "cd Sources && mv HintCore Core"
 run missing-scan "$R_IPC" "rm $APP/Scan.swift"
 run missing-diagnostics "$R_DIAG_IMPORT" "rm -r Sources/Diagnostics"
 
