@@ -78,6 +78,36 @@ public enum Event<Target: Sendable>: Sendable {
     case configure(UserSettings)
 }
 
+public enum SessionStage: Hashable, Sendable {
+    case scanning
+    case showing
+}
+
+public enum Cancellation: Hashable, Sendable {
+    case shortcut
+    case escape
+    case mouse
+}
+
+/// How one press of the shortcut ended. Built by the reducer from its own state only.
+public enum SessionOutcome: Hashable, Sendable {
+    /// `hints` is how many labels were on screen when the label was completed.
+    case chose(Surface, hints: Int)
+    case cancelled(SessionStage, by: Cancellation)
+    case noHints
+    /// Only `needsAccessibility` and `secureInputActive` refuse a trigger.
+    case refused(Alert)
+    case keyCaptureLost(SessionStage)
+
+    /// Whether a scan finished in this session, so the shell may attach its stats.
+    public var scanned: Bool {
+        switch self {
+        case .chose, .noHints, .cancelled(.showing, _), .keyCaptureLost(.showing): true
+        case .cancelled(.scanning, _), .keyCaptureLost(.scanning), .refused: false
+        }
+    }
+}
+
 /// Commands for the shell. The shell runs them in order and never decides policy.
 public enum Effect<Target: Sendable>: Sendable {
     case startScan(ScanID)
@@ -90,6 +120,8 @@ public enum Effect<Target: Sendable>: Sendable {
     case alert(Alert)
     /// Register the trigger and retune key capture for these settings. Only ever emitted at idle.
     case applySettings(UserSettings)
+    /// The session is over. Always the last effect of its row, before any pending `applySettings`.
+    case sessionEnded(SessionOutcome)
 }
 
 /// The hint session. The single owner of session state is the `HintController` that holds this value.
@@ -97,21 +129,23 @@ public enum Effect<Target: Sendable>: Sendable {
 /// Transition table (anything not listed is a no-op):
 ///
 ///     idle        trigger(ready)     -> scanning(new id)  [captureKeys(true), startScan]
-///     idle        trigger(blocked a) -> idle              [alert(a)]
-///     scanning    trigger | escape | mouseDown -> idle    [cancelScan, captureKeys(false)]
-///     scanning(i) scanned(i, [])     -> idle              [captureKeys(false), alert(noHints)]
+///     idle        trigger(blocked a) -> idle              [alert(a), ended(refused(a))]
+///     scanning    trigger | escape | mouseDown -> idle    [cancelScan, captureKeys(false), ended(cancelled(scanning, by))]
+///     scanning(i) scanned(i, [])     -> idle              [captureKeys(false), alert(noHints), ended(noHints)]
 ///     scanning(i) scanned(i, cs)     -> showing           [render(board)]
-///     showing     trigger | escape | mouseDown -> idle    [render(nil), captureKeys(false)]
+///     showing     trigger | escape | mouseDown -> idle    [render(nil), captureKeys(false), ended(cancelled(showing, by))]
 ///     showing     backspace          -> showing           [render(board)]       (no-op when typed is empty)
 ///     showing     letter, no match   -> showing           [alert(noMatch)]      (typed unchanged)
-///     showing     letter, exact      -> performing(t)     [render(nil), captureKeys(false), perform(t)]
+///     showing     letter, exact      -> performing(t)     [render(nil), captureKeys(false), perform(t), ended(chose)]
 ///     showing     letter, prefix     -> showing           [render(board)]
 ///     performing  performed          -> idle              []
-///     scanning|showing keyCaptureLost -> idle             [cancelScan?, render(nil)?, captureKeys(false), alert]
+///     scanning|showing keyCaptureLost -> idle             [cancelScan?, render(nil)?, captureKeys(false), alert, ended(keyCaptureLost)]
 ///     idle        configure(s)       -> idle              [applySettings(s)]
 ///     other       configure(s)       -> unchanged         []                    (s waits as pending, the last one wins)
 ///     any row that lands in idle with s pending           [..., applySettings(s)]
 ///
+/// `ended` is `sessionEnded`. Trigger cancels `by` shortcut, escape by escape, and mouseDown by mouse.
+/// A session ends at the exact match, not at `performed`, because what follows is the shell's AX call.
 /// Settings never change mid-session, so the trigger that ends a session is the one that started it.
 /// Scan ids make stale results harmless. A cancelled scan's `scanned` event matches no state.
 /// A trigger or mouse-down while performing is ignored, so our own synthesized click cannot end it.
@@ -150,24 +184,24 @@ public struct HintMachine<Target: Sendable>: Sendable {
             return [.captureKeys(true), .startScan(id)]
 
         case (.idle, .trigger(.blocked(let alert))):
-            return [.alert(alert)]
+            return [.alert(alert), .sessionEnded(.refused(alert))]
 
-        case (.scanning, .trigger), (.scanning, .key(.escape)), (.scanning, .mouseDown):
-            phase = .idle
-            return [.cancelScan, .captureKeys(false)]
+        case (.scanning, .trigger): return cancelScanning(by: .shortcut)
+        case (.scanning, .key(.escape)): return cancelScanning(by: .escape)
+        case (.scanning, .mouseDown): return cancelScanning(by: .mouse)
 
         case (.scanning(let current), .scanned(let id, let candidates)) where id == current:
             guard !candidates.isEmpty else {
                 phase = .idle
-                return [.captureKeys(false), .alert(.noHints)]
+                return [.captureKeys(false), .alert(.noHints), .sessionEnded(.noHints)]
             }
             let board = Board(hints: Self.label(candidates, alphabet: alphabet))
             phase = .showing(board)
             return [.render(board)]
 
-        case (.showing, .trigger), (.showing, .key(.escape)), (.showing, .mouseDown):
-            phase = .idle
-            return [.render(nil), .captureKeys(false)]
+        case (.showing, .trigger): return cancelShowing(by: .shortcut)
+        case (.showing, .key(.escape)): return cancelShowing(by: .escape)
+        case (.showing, .mouseDown): return cancelShowing(by: .mouse)
 
         case (.showing(var board), .key(.backspace)):
             guard !board.typed.isEmpty else { return [] }
@@ -180,9 +214,10 @@ public struct HintMachine<Target: Sendable>: Sendable {
             let matches = board.hints.filter { $0.label.hasPrefix(typed) }
             if matches.isEmpty { return [.alert(.noMatch)] }
             if matches.count == 1, matches[0].label == typed {
-                let target = matches[0].candidate.target
-                phase = .performing(target)
-                return [.render(nil), .captureKeys(false), .perform(target)]
+                let chosen = matches[0].candidate
+                phase = .performing(chosen.target)
+                return [.render(nil), .captureKeys(false), .perform(chosen.target),
+                        .sessionEnded(.chose(chosen.surface, hints: board.hints.count))]
             }
             board.typed = typed
             phase = .showing(board)
@@ -194,15 +229,25 @@ public struct HintMachine<Target: Sendable>: Sendable {
 
         case (.scanning, .keyCaptureLost):
             phase = .idle
-            return [.cancelScan, .captureKeys(false), .alert(.keyCaptureLost)]
+            return [.cancelScan, .captureKeys(false), .alert(.keyCaptureLost), .sessionEnded(.keyCaptureLost(.scanning))]
 
         case (.showing, .keyCaptureLost):
             phase = .idle
-            return [.render(nil), .captureKeys(false), .alert(.keyCaptureLost)]
+            return [.render(nil), .captureKeys(false), .alert(.keyCaptureLost), .sessionEnded(.keyCaptureLost(.showing))]
 
         default:
             return []
         }
+    }
+
+    private mutating func cancelScanning(by cause: Cancellation) -> [Effect<Target>] {
+        phase = .idle
+        return [.cancelScan, .captureKeys(false), .sessionEnded(.cancelled(.scanning, by: cause))]
+    }
+
+    private mutating func cancelShowing(by cause: Cancellation) -> [Effect<Target>] {
+        phase = .idle
+        return [.render(nil), .captureKeys(false), .sessionEnded(.cancelled(.showing, by: cause))]
     }
 
     /// Reading order (top to bottom, then left to right) gets labels shortest first,

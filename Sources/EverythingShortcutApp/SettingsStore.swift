@@ -28,6 +28,22 @@ enum SettingsStore {
         set { UserDefaults.standard.set(newValue, forKey: "setupComplete") }
     }
 
+    /// Sharing is on until the user turns it off. A missing or non-Bool value reads true.
+    static var shareDiagnostics: Bool {
+        get { UserDefaults.standard.object(forKey: "shareDiagnostics") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "shareDiagnostics") }
+    }
+
+    /// A random UUID made on the first read, so records from one Mac can be told apart and nothing more.
+    /// A stored value that is not a UUID is replaced.
+    static var installID: String {
+        let defaults = UserDefaults.standard
+        if let stored = defaults.object(forKey: "installID") as? String, UUID(uuidString: stored) != nil { return stored }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: "installID")
+        return id
+    }
+
     /// The system Accessibility prompt has been requested once. macOS shows it only while it has no entry
     /// for the app, so later requests open the pane as well.
     static var accessibilityPrompted: Bool {

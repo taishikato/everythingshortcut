@@ -14,6 +14,16 @@ struct TriggerValidationTests {
         #expect(HotKey.validated(keyCode: VirtualKey.delete, modifiers: [.control, .option]) == .failure(.reservedKey))
     }
 
+    @Test func aValidTriggerIsTheTriggerTheNextLaunchReadsBack() {
+        for code: UInt16 in [0, 127, 128, 200, .max] {
+            guard let trigger = try? HotKey.validated(keyCode: code, modifiers: [.command]).get() else { continue }
+            #expect(UserSettings(stored: UserSettings(trigger: trigger).stored).trigger == trigger, "code \(code)")
+        }
+        #expect((try? HotKey.validated(keyCode: 127, modifiers: [.command]).get()) != nil)
+        #expect(HotKey.validated(keyCode: 200, modifiers: [.command]) == .failure(.unsupportedKey))
+        #expect(HotKey.validated(keyCode: 200, modifiers: []) == .failure(.unsupportedKey), "no modifier fixes this key")
+    }
+
     @Test func everyValidTriggerPassesThroughRoutingAndNoTypedKeyDoes() throws {
         let trigger = try HotKey.validated(keyCode: 38, modifiers: [.control, .option, .command]).get()
         func route(_ code: UInt16, _ mods: Modifiers, _ c: Character?) -> TapVerdict {
@@ -67,7 +77,7 @@ struct UserSettingsTests {
 
     @Test func aBadTriggerFallsBackToStandard() {
         let cases: [(Int?, Int?)] = [
-            (nil, 13), (38, nil), (-1, 13), (128, 13), (38, -1), (38, 16), (38, 256), (38, 0), (38, 2), (53, 1), (51, 1),
+            (nil, 13), (38, nil), (-1, 13), (128, 13), (70000, 13), (38, -1), (38, 16), (38, 256), (38, 0), (38, 2), (53, 1), (51, 1),
         ]
         for (code, mods) in cases {
             let parsed = UserSettings(stored: stored(code, mods))

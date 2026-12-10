@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Badge
+import Diagnostics
 import HintCore
 #if DEBUG
 import AutomationWire
@@ -14,9 +15,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var settingsWindow: SettingsWindowController?
     private let layout = KeyboardLayout()
+    private let diagnostics: DiagnosticsReporter
     #if DEBUG
     private var automation: AutomationServer?
     #endif
+
+    /// The reporter is built here, before launch work, so the sink can watch for crashes from the start.
+    init(diagnostics sink: (any DiagnosticsSink)?) {
+        diagnostics = DiagnosticsReporter(sink: sink, appVersion: Bundle.main.shortVersion)
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = HintConfig.standard.applying(SettingsStore.load())
@@ -26,12 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.onSettingsApplied = { [weak self] in self?.settingsWindow?.refresh() }
         // In place of the system prompt, which macOS shows only once anyway.
         controller.onNeedsAccessibility = { [weak self] in self?.openSettings() }
+        controller.onSessionEnded = { [diagnostics] in diagnostics.report(.session($0, scan: $1)) }
         self.controller = controller
         statusItem = makeStatusItem()
         NSApp.mainMenu = mainMenu()
 
         let guide = SetupGuide(facts: SettingsModel.facts(of: controller), isComplete: SettingsStore.setupComplete)
         if !launchedForAutomation, guide.opensAtLaunch { openSettings() }
+        diagnostics.report(.appLaunched)
 
         #if DEBUG
         assert(CGWindowLevelForKey(.dockWindow) == Int32(WindowLayer.dock))
@@ -123,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func settingsWindowController() -> SettingsWindowController? {
         guard let controller, let statusItem else { return nil }
-        let window = settingsWindow ?? SettingsWindowController(controller: controller, statusItem: statusItem)
+        let window = settingsWindow ?? SettingsWindowController(controller: controller, statusItem: statusItem, diagnostics: diagnostics)
         settingsWindow = window
         return window
     }
@@ -139,4 +149,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.target = target ?? self
         return item
     }
+}
+
+extension Bundle {
+    /// `CFBundleShortVersionString`, which Settings shows and every diagnostic record carries.
+    var shortVersion: String { infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
 }
