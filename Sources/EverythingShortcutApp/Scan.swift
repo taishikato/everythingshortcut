@@ -47,13 +47,6 @@ struct Scanner: Sendable {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), Float(timeout / .seconds(1)))
     }
 
-    /// Plan from the window snapshot, fan out one probe per app, then apply occlusion against the
-    /// same snapshot. `running`, `snapshot` and `displays` are read on the main actor at the trigger.
-    ///
-    /// `@concurrent` keeps this off the caller's actor, so the main thread only sends the trigger,
-    /// hit-tests the badge points under windows that pass clicks, and receives the result.
-    /// Cancellation reaches every probe through `Task.isCancelled`. Returns by
-    /// `scanBudget + axMessagingTimeout` (see `AppProbe`), plus those hit tests.
     @concurrent
     func scan(_ running: RunningApps, snapshot: WindowSnapshot, displays: [Display]) async -> ScanReport {
         let start = ContinuousClock.now

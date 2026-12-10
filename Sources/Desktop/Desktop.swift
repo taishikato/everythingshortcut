@@ -5,7 +5,6 @@ import HintCore
 /// Read-only views of the live desktop. No AX, so es-dev can call these from an untrusted shell.
 public enum Desktop {
     /// The on-screen window stack, front to back. The CGWindowList options live only here.
-    /// Main actor only, because AppKit's hit test tells which windows clicks pass through.
     @MainActor
     public static func windowSnapshot(displays: [Display] = Desktop.displays()) -> WindowSnapshot {
         let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)

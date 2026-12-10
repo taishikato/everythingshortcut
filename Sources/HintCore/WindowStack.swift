@@ -45,10 +45,6 @@ public struct WindowInfo: Hashable, Sendable {
     /// Every other window we own is an ordinary window.
     func isOverlay(selfPID: PID) -> Bool { owner == selfPID && layer == WindowLayer.overlay }
 
-    /// Whether this window stops a click from reaching what is behind it, judged for the whole window.
-    /// Alpha-0 windows (the invisible 1512x65 window in the grounding sample), windows that clicks
-    /// pass through, and our own overlay never occlude. Our other windows do, so badges for what is
-    /// behind them are dropped. Under a window that passes clicks, `Visibility` checks each badge point.
     public func occludes(selfPID: PID) -> Bool { alpha > 0 && !bounds.isEmpty && !passesClicks && !isOverlay(selfPID: selfPID) }
 }
 
@@ -242,12 +238,6 @@ public struct ScanPlan: Hashable, Sendable {
 
 public enum Visibility {
     /// Whether a click at `point` would land on `surface`.
-    ///
-    /// Find the anchor window (the window the surface draws into that contains `point`), then
-    /// require that no occluding window in front of it contains `point`. Alpha-0 windows and our own
-    /// overlay never occlude. No anchor means the element is not on screen. A window that passes clicks
-    /// hides `point`, or as the anchor shows it, only when `clickTargets[point]`, the window a click
-    /// there reaches, is that window. With no answer for `point`, it hides nothing and its own points show.
     public static func isVisible(
         _ point: GlobalPoint,
         surface: Surface,
