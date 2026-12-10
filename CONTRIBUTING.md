@@ -107,7 +107,7 @@ ES_APP_PACKAGE=../everything-shortcut-diagnostics scripts/release.sh
 `scripts/bundle.sh` then builds the app binary from that package's `EverythingShortcutDistribution` product, and refuses a package that depends on another checkout.
 `scripts/release.sh` also requires that package to be a clean git work tree, writes its commit into the tag message, and runs its `scripts/release-hook.sh` with the version and the dSYM zip.
 The sink sends the records the app hands it and adds no events of its own.
-Every record is built in `Sources/Diagnostics/UsageEvent.swift`, and `scripts/check-invariants.sh` fails when one is built anywhere else, so that file is the complete list of usage events and their fields.
+Every record is built in `Sources/Diagnostics/UsageEvent.swift`, the only file that can call `DiagnosticRecord`'s init, so that file is the complete list of usage events and their fields.
 Nothing derived from Accessibility goes into a record: no label text, element or window titles, window ids, app names or keystrokes.
 The analytics SDK adds the macOS version, the processor type and its own version to each event, and crash reports carry the crash reporter's device details.
 README.md says so too, so update both when the sink changes what it adds.

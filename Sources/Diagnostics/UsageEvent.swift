@@ -6,11 +6,19 @@ public enum DiagnosticValue: Hashable, Sendable {
     case bool(Bool)
 }
 
-/// One anonymous usage record, ready for a sink. Only `UsageEvent.record` builds one
-/// (scripts/check-invariants.sh enforces it), so this file is the whole list of what can leave the Mac.
+/// One anonymous usage record, ready for a sink. Its init is fileprivate, so only this file can build one,
+/// and this file is the whole list of what can leave the Mac.
 public struct DiagnosticRecord: Hashable, Sendable {
-    public let name: String
-    public let properties: [String: DiagnosticValue]
+    // Stored privately, so an extension in another file cannot build one by assigning them.
+    private let storedName: String
+    private let storedProperties: [String: DiagnosticValue]
+    public var name: String { storedName }
+    public var properties: [String: DiagnosticValue] { storedProperties }
+
+    fileprivate init(name: String, properties: [String: DiagnosticValue]) {
+        storedName = name
+        storedProperties = properties
+    }
 }
 
 /// What one scan cost, with nothing about what it found.

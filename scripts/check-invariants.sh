@@ -48,9 +48,6 @@ check "AX IPC calls appear only in Scan.swift" \
 check "the system Accessibility prompt is called only from SettingsWindow.swift" \
   "$(code_hits 'AXIsProcessTrustedWithOptions' Sources/EverythingShortcutApp/SettingsWindow.swift)"
 
-check "DiagnosticRecord is built only in Sources/Diagnostics/UsageEvent.swift" \
-  "$(code_hits 'DiagnosticRecord[[:space:]]*\(' Sources/Diagnostics/UsageEvent.swift)"
-
 check "Diagnostics imports only HintCore and Foundation" \
   "$(grep -rnE '^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]' Sources/Diagnostics \
     | grep -vE ':[[:space:]]*import[[:space:]]+(HintCore|Foundation)[[:space:]]*$' || true)"
