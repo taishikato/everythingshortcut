@@ -1,6 +1,6 @@
 #!/bin/bash
-# Proves that scripts/check-invariants.sh can fail: plants one violation per rule in a copy of the tree
-# and requires exactly the expected rules to FAIL.
+# Proves that scripts/check-invariants.sh can fail: plants violations in a copy of the tree, requires each plant
+# to FAIL exactly the rules it expects, and requires every rule to be expected by at least one plant.
 # usage: scripts/check-invariants-selftest.sh    exit 0 when every plant behaves
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,6 +16,7 @@ cp scripts/check-invariants.sh "$work/base/scripts/"
 
 plants=0
 missed=0
+covered=""
 # run <name> <expected FAIL rules, one per line, empty for none> <plant command run at the tree root>
 run() {
   local name=$1 expected=$2 plant=$3 dir="$work/$1" out got rc=0 want=0
@@ -30,6 +31,7 @@ run() {
   got=$(printf '%s\n' "$out" | sed -n 's/^FAIL: //p' | sort)
   expected=$(printf '%s' "$expected" | sed '/^$/d' | sort)
   [ -z "$expected" ] || want=1
+  covered+="$expected$nl"
   if [ "$got" = "$expected" ] && [ "$rc" = "$want" ]; then
     echo "pass  $name (exit $rc)"
   else
@@ -79,5 +81,14 @@ run missing-hintcore "$R_CORE_IMPORT$nl$R_ROLES$nl$R_FLIP" "mv Sources/HintCore 
 run missing-scan "$R_IPC" "rm $APP/Scan.swift"
 run missing-diagnostics "$R_DIAG_IMPORT" "rm -r Sources/Diagnostics"
 
-echo "$plants plants, $missed missed"
-[ "$missed" = 0 ]
+# A rule that no plant expects could never fail here, and the baseline would not notice.
+unplanted=0
+while IFS= read -r rule; do
+  if ! printf '%s' "$covered" | grep -qxF "$rule"; then
+    echo "MISS  no plant expects the rule: $rule"
+    unplanted=$((unplanted + 1))
+  fi
+done < <(sed -n 's/^check "\([^"]*\)".*/\1/p' scripts/check-invariants.sh)
+
+echo "$plants plants, $missed missed, $unplanted rules without a plant"
+[ "$missed" = 0 ] && [ "$unplanted" = 0 ]

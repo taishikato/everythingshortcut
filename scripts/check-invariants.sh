@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fails when a single-source-of-truth rule is broken.
 # usage: scripts/check-invariants.sh    exit 0 when every rule holds
-# scripts/check-invariants-selftest.sh plants one violation per rule in a copy of the tree and requires each to FAIL.
+# When you add or change a rule, add a plant to scripts/check-invariants-selftest.sh, which fails on a rule with none.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,7 +17,7 @@ check() {
 }
 
 # A rule over a path that is gone would pass on nothing, so a missing path is a hit.
-need() {
+report_missing() {
   local p
   for p in "$@"; do
     [ -e "$p" ] || echo "missing: $p (renamed or deleted? update this script)"
@@ -25,7 +25,7 @@ need() {
 }
 
 # grep, where exit 1 (no match) is clean and exit 2 (missing path, bad pattern) is a hit.
-g() {
+grep_or_error() {
   local out rc=0
   out=$(grep "$@" 2>&1) || rc=$?
   if [ "$rc" -ge 2 ]; then echo "grep error: $out"; else printf '%s' "$out"; fi
@@ -34,22 +34,22 @@ g() {
 # Hits in Sources, minus lines that are only a comment and minus the one file allowed to match.
 code_hits() {
   local pattern="$1" allowed="$2"
-  need Sources ${allowed:+"$allowed"}
-  g -rnE "$pattern" Sources --include='*.swift' \
+  report_missing Sources ${allowed:+"$allowed"}
+  grep_or_error -rnE "$pattern" Sources --include='*.swift' \
     | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' \
     | { if [ -n "$allowed" ]; then grep -v "^$allowed:"; else cat; fi; } \
     || true
 }
 
 # Attributes (with arguments, as in @_spi(X)) and access modifiers that may precede `import`.
-mods='((@[A-Za-z_]+(\([^)]*\))?|public|package|internal|fileprivate|private)[[:space:]]+)*'
-import_re="^[[:space:]]*${mods}import[[:space:]]"
+import_prefix='((@[A-Za-z_]+(\([^)]*\))?|public|package|internal|fileprivate|private)[[:space:]]+)*'
+import_re="^[[:space:]]*${import_prefix}import[[:space:]]"
 
 check "no @unchecked anywhere" \
-  "$(need Sources Tests; g -rn '@unchecked' Sources Tests --include='*.swift')"
+  "$(report_missing Sources Tests; grep_or_error -rn '@unchecked' Sources Tests --include='*.swift')"
 
 check "HintCore imports nothing" \
-  "$(need Sources/HintCore; g -rnE "$import_re" Sources/HintCore)"
+  "$(report_missing Sources/HintCore; grep_or_error -rnE "$import_re" Sources/HintCore)"
 
 # Any "AX..." literal outside the table is a role unless it is listed here as an attribute, action or option name.
 # The list is not built from the table, so a role the table lacks is caught too.
@@ -73,13 +73,13 @@ check "the system Accessibility prompt is called only from SettingsWindow.swift"
   "$(code_hits 'AXIsProcessTrustedWithOptions' Sources/EverythingShortcutApp/SettingsWindow.swift)"
 
 check "Diagnostics imports only HintCore and Foundation" \
-  "$(need Sources/Diagnostics; g -rnE "$import_re" Sources/Diagnostics \
-    | grep -vE ":[0-9]+:[[:space:]]*${mods}import[[:space:]]+((struct|class|enum|protocol|typealias|func|var|let)[[:space:]]+)?(HintCore|Foundation)(\.[A-Za-z_]+)*[[:space:]]*$" || true)"
+  "$(report_missing Sources/Diagnostics; grep_or_error -rnE "$import_re" Sources/Diagnostics \
+    | grep -vE ":[0-9]+:[[:space:]]*${import_prefix}import[[:space:]]+((struct|class|enum|protocol|typealias|func|var|let)[[:space:]]+)?(HintCore|Foundation)(\.[A-Za-z_]+)*[[:space:]]*$" || true)"
 
 # CONTRIBUTING.md promises that a build from this repo sends nothing. Transport arrives as an API call, a URL or a package.
-# Not covered: Data(contentsOf:) or NSWorkspace.open with a URL built at run time.
+# Grep sees only source text, so a URL or command built at run time gets through, as with Data(contentsOf:) or Process.
 net_re='URLSession|URLRequest|NSURLConnection|NWConnection|NWListener|NWEndpoint|NWBrowser|NWPathMonitor|CFNetwork|CFStream|CFSocket|CFHost|getaddrinfo|getStreamsToHost|WebSocket|(^|[^A-Za-z_])import[[:space:]]+(Network|FoundationNetworking)([^A-Za-z_]|$)|"(https?|wss?)://'
 check "no network code: no transport API, web URL or package dependency" \
-  "$(code_hits "$net_re" ""; need Package.swift; g -nE '\.package[[:space:]]*\(' Package.swift | sed 's/^/Package.swift:/')"
+  "$(code_hits "$net_re" ""; report_missing Package.swift; grep_or_error -nE '\.package[[:space:]]*\(' Package.swift | sed 's/^/Package.swift:/')"
 
 exit $fail

@@ -23,8 +23,8 @@ open build/EverythingShortcut.app
 `swift test` covers the pure core and needs no permissions.
 `scripts/check-invariants.sh` fails when a single-source-of-truth rule breaks, such as AX role strings appearing outside `RoleTable.swift`.
 A rule also fails when a path it names is missing, so a rename cannot make it pass on nothing.
-`scripts/check-invariants-selftest.sh` plants one violation per rule in a copy of the tree and fails unless exactly that rule fails.
-When you add or change a rule, add a plant for it there.
+`scripts/check-invariants-selftest.sh` plants violations in a copy of the tree and fails unless each one fails exactly the rules it should.
+It also fails when a rule has no plant, so add one when you add a rule.
 `scripts/check.sh` runs those four, compiles a release build, and fails if that binary contains the DEBUG automation hook.
 `scripts/release.sh` runs it before it builds the download.
 GitHub Actions runs it on every push to `main` and on every pull request.
