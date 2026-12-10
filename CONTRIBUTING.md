@@ -70,7 +70,9 @@ scripts/release.sh
 ```
 
 The script builds a universal (Apple silicon and Intel) release bundle with `scripts/bundle.sh dist`, signs it with a Developer ID Application identity and the hardened runtime, notarizes it, staples the ticket, and writes `build/release/EverythingShortcut-<version>.zip`.
-It takes the version from `CFBundleShortVersionString` in `Support/Info.plist`, so bump that first, for example from `0.1.0` to `0.1.1`.
+It takes the version from `CFBundleShortVersionString` in `Support/Info.plist`, so bump that first with `scripts/bump-version.sh 0.1.1`, and commit the change.
+The script edits that one line and refuses a version that is not `MAJOR.MINOR.PATCH`.
+Do not use `plutil -replace`, because it rewrites the whole file in its own key order.
 `scripts/bundle.sh` copies the same value into `CFBundleVersion`, so there is no separate build number.
 `ES_DIST_IDENTITY` picks another signing identity.
 The script refuses to start with uncommitted changes or when the tag `v<version>` already exists, and it runs `scripts/check.sh` before it builds.
