@@ -30,7 +30,7 @@ When a script, a type or a test starts to enforce a rule, change its row in the 
 | A version bump changes only the `CFBundleShortVersionString` line of `Support/Info.plist`. | `scripts/bump-version.sh`; using it instead of `plutil -replace` is judgment |
 | This repo has no network code; only the private package sends anything. | Judgment |
 | Nothing derived from Accessibility goes into a diagnostics record. | Judgment, in review of `Sources/Diagnostics/UsageEvent.swift` |
-| Every AX read during a scan respects the scan deadline. | Judgment |
+| Every AX read during a scan respects the scan deadline. | `LimitedReader` in `Sources/HintCore/Traversal.swift` for the walk, which cannot reach the raw reader, and `TraversalTests`; the shell's reads in `Sources/EverythingShortcutApp/Scan.swift` are judgment |
 | The automation wire's phase, stop reason and surface names match on both ends. | Judgment |
 | A decision that can be tested lives in `HintCore`, not in AppKit or shell code. | Judgment; `swift test` covers `HintCore` |
 | A new check or test fails once on a planted break before you trust it. | Judgment |
