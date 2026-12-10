@@ -23,17 +23,17 @@ When a script, a type or a test starts to enforce a rule, change its row in the 
 | The AppKit coordinate flip appears only in `Sources/HintCore/Geometry.swift`. | `scripts/check-invariants.sh` |
 | AX IPC calls appear only in `Sources/EverythingShortcutApp/Scan.swift`. | `scripts/check-invariants.sh` |
 | The system Accessibility prompt is called only from `Sources/EverythingShortcutApp/SettingsWindow.swift`. | `scripts/check-invariants.sh` |
-| A `DiagnosticRecord` is built only in `Sources/Diagnostics/UsageEvent.swift`. | `scripts/check-invariants.sh` |
+| A `DiagnosticRecord` is built only in `Sources/Diagnostics/UsageEvent.swift`. | The compiler: its init is `fileprivate` and its properties have private setters |
 | `Diagnostics` imports only `HintCore` and `Foundation`. | `scripts/check-invariants.sh` |
-| The build, the tests and the invariants pass, and the release binary has no DEBUG automation hook. | `scripts/check.sh`, which CI runs on every push to `main` and every pull request |
+| The build, the tests, the invariants and their self-test pass, and the release binary has no DEBUG automation hook. | `scripts/check.sh`, which CI runs on every push to `main` and every pull request |
 | A release starts from a clean, untagged tree that passes `scripts/check.sh`. | `scripts/release.sh` |
 | A version bump changes only the `CFBundleShortVersionString` line of `Support/Info.plist`. | `scripts/bump-version.sh`; using it instead of `plutil -replace` is judgment |
-| This repo has no network code; only the private package sends anything. | Judgment |
+| This repo has no network code; only the private package sends anything. | `scripts/check-invariants.sh`, for transport APIs, web URL literals and package dependencies; a URL or command built at run time is judgment |
 | Nothing derived from Accessibility goes into a diagnostics record. | Judgment, in review of `Sources/Diagnostics/UsageEvent.swift` |
 | Every AX read during a scan respects the scan deadline. | Judgment |
 | The automation wire's phase, stop reason and surface names match on both ends. | Judgment |
 | A decision that can be tested lives in `HintCore`, not in AppKit or shell code. | Judgment; `swift test` covers `HintCore` |
-| A new check or test fails once on a planted break before you trust it. | Judgment |
+| A new check or test fails once on a planted break before you trust it. | `scripts/check-invariants-selftest.sh` for the invariants, which fails on a rule with no plant; judgment for other checks and tests |
 | Docs and comments say what the code does. | Judgment |
 | A fact an agent needs lives in a tracked file, not in a harness's memory. | Judgment |
 | The design notes and plans folders stay untracked, and no tracked doc, script or source file names them as paths. | Judgment |
