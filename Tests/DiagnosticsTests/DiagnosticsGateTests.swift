@@ -31,6 +31,9 @@ struct DiagnosticsGateTests {
         gate.report(.appLaunched)
         gate.setSharing(false)
         #expect(settings.shareDiagnostics, "no write without a sink")
+        gate.setSharing(true)
+        #expect(!gate.sharing, "turning sharing on does nothing without a sink")
+        #expect(settings.shareDiagnostics)
         #expect(gate.privacyPolicy == nil)
         #expect(settings.installIDReads == 0)
     }
