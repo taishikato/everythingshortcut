@@ -7,6 +7,8 @@ Type a label's letters and everythingshortcut clicks that item for you.
 
 **[Download for macOS](https://everythingshortcut.com)** · [Try it in your browser](https://everythingshortcut.com/#demo)
 
+https://github.com/user-attachments/assets/bcd13a47-52ff-4a7e-bc2e-7d8a88fa7ef3
+
 ## Who it's for
 
 - Keyboard-first Mac users who already launch apps with Raycast or Alfred and still reach for the trackpad for the last few clicks.
