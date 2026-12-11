@@ -17,7 +17,7 @@ let package = Package(
         .target(name: "Desktop", dependencies: ["HintCore"]),
         .target(name: "AutomationWire", dependencies: ["HintCore"]),
         // The hint badge's look and the icons drawn from it, shared so es-dev renders the bundle's icon.
-        .target(name: "Badge"),
+        .target(name: "Badge", dependencies: ["HintCore"]),
         // The usage event schema and the sink protocol. No transport, so a source build sends nothing.
         .target(name: "Diagnostics", dependencies: ["HintCore"]),
         // The whole app behind one entry point, so the official build can link it with its own sink.
@@ -32,5 +32,6 @@ let package = Package(
         .testTarget(name: "HintCoreTests", dependencies: ["HintCore"]),
         .testTarget(name: "AutomationWireTests", dependencies: ["AutomationWire", "HintCore"], exclude: ["Golden"]),
         .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics", "HintCore"]),
+        .testTarget(name: "BadgeTests", dependencies: ["Badge", "HintCore"]),
     ]
 )

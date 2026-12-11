@@ -17,7 +17,7 @@ struct TriggerValidationTests {
     @Test func aValidTriggerIsTheTriggerTheNextLaunchReadsBack() {
         for code: UInt16 in [0, 127, 128, 200, .max] {
             guard let trigger = try? HotKey.validated(keyCode: code, modifiers: [.command]).get() else { continue }
-            #expect(UserSettings(stored: UserSettings(trigger: trigger).stored).trigger == trigger, "code \(code)")
+            #expect(UserSettings(stored: UserSettings(trigger: trigger, labelAppearance: .standard).stored).trigger == trigger, "code \(code)")
         }
         #expect((try? HotKey.validated(keyCode: 127, modifiers: [.command]).get()) != nil)
         #expect(HotKey.validated(keyCode: 200, modifiers: [.command]) == .failure(.unsupportedKey))
@@ -55,20 +55,75 @@ struct KeyNameTests {
 }
 
 struct UserSettingsTests {
-    private let custom = UserSettings(trigger: HotKey(keyCode: 38, modifiers: [.control, .option, .command]))
+    private static let customAppearance: LabelAppearance = {
+        var label = LabelAppearance()
+        label.fontSize = 14.5
+        label.font = .menlo
+        label.fontWeight = .heavy
+        label.letterSpacing = 0.5
+        label.textColor = SRGBColor(red: 1, green: 1, blue: 1)
+        label.color = .custom(SRGBColor(red: 0.2, green: 0.4, blue: 0.6))
+        label.backgroundOpacity = 0.75
+        label.gradient = 0.4
+        label.cornerRadius = 9
+        label.horizontalPadding = 6
+        label.verticalPadding = 2.5
+        label.borderWidth = 0
+        label.borderColor = SRGBColor(red: 0, green: 0, blue: 0)
+        label.shadowBlur = 8
+        label.shadowOpacity = 0.6
+        return label
+    }()
+
+    private let custom = UserSettings(trigger: HotKey(keyCode: 38, modifiers: [.control, .option, .command]), labelAppearance: customAppearance)
 
     private func stored(_ code: Int?, _ mods: Int?) -> StoredSettings {
         StoredSettings(triggerKeyCode: code, triggerModifiers: mods)
     }
 
+    private func parsed(_ change: (inout StoredSettings) -> Void) -> UserSettings {
+        var stored = custom.stored
+        change(&stored)
+        return UserSettings(stored: stored)
+    }
+
+    private func custom(_ change: (inout LabelAppearance) -> Void) -> UserSettings {
+        var settings = custom
+        change(&settings.labelAppearance)
+        return settings
+    }
+
     @Test func standardMatchesTheStandardConfig() {
-        #expect(UserSettings.standard == UserSettings(trigger: HintConfig.standard.trigger))
+        #expect(UserSettings.standard == UserSettings(trigger: HintConfig.standard.trigger, labelAppearance: HintConfig.standard.labelAppearance))
+        #expect(UserSettings.standard.labelAppearance == .standard)
+        #expect(LabelAppearance.standard.clamped == .standard, "the standard look sits inside every range")
+    }
+
+    @Test func theStandardLookIsTheOriginalBadge() {
+        let label = LabelAppearance.standard
+        #expect(label.fontSize == 11 && label.font == .system && label.fontWeight == .bold && label.letterSpacing == 0)
+        #expect(label.color == .yellow && label.textColor == nil && label.borderColor == nil)
+        #expect(label.backgroundOpacity == 1 && label.gradient == 1)
+        #expect(label.cornerRadius == 3 && label.horizontalPadding == 3 && label.verticalPadding == 1)
+        #expect(label.borderWidth == 1 && label.shadowBlur == 3 && label.shadowOpacity == 0.3)
     }
 
     @Test func storedFormRoundTrips() {
         #expect(UserSettings(stored: custom.stored) == custom)
         #expect(UserSettings(stored: UserSettings.standard.stored) == .standard)
-        #expect(custom.stored == stored(38, 13))
+        let stored = custom.stored
+        #expect(stored.labelColor == "#336699" && stored.labelTextColor == "#FFFFFF" && stored.labelBorderColor == "#000000")
+        #expect(stored.labelFont == "menlo" && stored.labelFontWeight == 800 && stored.labelFontSize == 14.5)
+        #expect(UserSettings.standard.stored.labelTextColor == nil, "automatic text color stores nothing")
+        for font in LabelFont.allCases {
+            #expect(UserSettings(stored: custom { $0.font = font }.stored).labelAppearance.font == font)
+        }
+        for weight in LabelFontWeight.allCases {
+            #expect(UserSettings(stored: custom { $0.fontWeight = weight }.stored).labelAppearance.fontWeight == weight)
+        }
+        for color in LabelColor.presets {
+            #expect(UserSettings(stored: custom { $0.color = color }.stored).labelAppearance.color == color)
+        }
     }
 
     @Test func nothingStoredMeansStandard() {
@@ -85,10 +140,55 @@ struct UserSettingsTests {
         }
     }
 
+    @Test func eachFieldFallsBackOnItsOwn() {
+        let standard = LabelAppearance.standard
+        #expect(parsed { $0.labelFontSize = nil } == custom { $0.fontSize = standard.fontSize })
+        #expect(parsed { $0.labelFont = "Comic Sans" } == custom { $0.font = standard.font })
+        #expect(parsed { $0.labelFontWeight = 750 } == custom { $0.fontWeight = standard.fontWeight })
+        #expect(parsed { $0.labelTextColor = "white" } == custom { $0.textColor = nil })
+        #expect(parsed { $0.labelColor = "teal" } == custom { $0.color = standard.color })
+        #expect(parsed { $0.labelColor = "#33669" } == custom { $0.color = standard.color })
+        #expect(parsed { $0.labelGradient = nil } == custom { $0.gradient = standard.gradient })
+        #expect(parsed { $0.labelBorderColor = "#GG0000" } == custom { $0.borderColor = nil })
+        #expect(parsed { $0.labelShadowOpacity = .nan } == custom { $0.shadowOpacity = standard.shadowOpacity })
+        #expect(parsed { $0.labelCornerRadius = .infinity } == custom { $0.cornerRadius = standard.cornerRadius })
+        let badTrigger = parsed {
+            $0.triggerKeyCode = 53
+            $0.triggerModifiers = 1
+        }
+        #expect(badTrigger.trigger == UserSettings.standard.trigger)
+        #expect(badTrigger.labelAppearance == Self.customAppearance)
+    }
+
+    @Test func outOfRangeNumbersClampToTheirRange() {
+        let low = parsed {
+            $0.labelFontSize = 1
+            $0.labelLetterSpacing = -9
+            $0.labelBackgroundOpacity = -1
+            $0.labelCornerRadius = -3
+            $0.labelBorderWidth = -1
+            $0.labelShadowBlur = -5
+        }.labelAppearance
+        #expect(low.fontSize == LabelAppearance.fontSizes.lowerBound)
+        #expect(low.letterSpacing == LabelAppearance.letterSpacings.lowerBound)
+        #expect(low.backgroundOpacity == 0 && low.cornerRadius == 0 && low.borderWidth == 0 && low.shadowBlur == 0)
+        let high = parsed {
+            $0.labelFontSize = 400
+            $0.labelGradient = 7
+            $0.labelHorizontalPadding = 99
+            $0.labelVerticalPadding = 99
+            $0.labelShadowOpacity = 2
+        }.labelAppearance
+        #expect(high.fontSize == LabelAppearance.fontSizes.upperBound)
+        #expect(high.gradient == 1 && high.shadowOpacity == 1)
+        #expect(high.horizontalPadding == LabelAppearance.horizontalPaddings.upperBound)
+        #expect(high.verticalPadding == LabelAppearance.verticalPaddings.upperBound)
+    }
 
     @Test func applyingReplacesOnlyTheUserSettings() {
         let config = HintConfig.standard.applying(custom)
         #expect(config.settings == custom)
+        #expect(config.labelAppearance == Self.customAppearance)
         #expect(config.alphabet == HintConfig.standard.alphabet)
         #expect(config.scanBudget == HintConfig.standard.scanBudget)
         #expect(config.clickPolicy == HintConfig.standard.clickPolicy)

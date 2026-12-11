@@ -64,6 +64,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func refresh() { model.refresh() }
 
+    func settingsApplied() { model.settingsApplied() }
+
     /// Activation is only a request, which macOS may refuse an agent app (cooperative activation),
     /// so the window is also ordered above the app the user is in.
     private func comeForward() {
@@ -136,6 +138,7 @@ final class SettingsModel {
     private(set) var loginItemError = ""
     private(set) var guide: SetupGuide
     private(set) var menuBarIcon = MenuBarIcon.hidden
+    private(set) var labelAppearance = HintConfig.standard.labelAppearance
 
     @ObservationIgnored var onComeForward: () -> Void = {}
     @ObservationIgnored var onClose: () -> Void = {}
@@ -145,6 +148,7 @@ final class SettingsModel {
     @ObservationIgnored private let diagnostics: DiagnosticsReporter
     @ObservationIgnored private let layout = KeyboardLayout()
     @ObservationIgnored private var monitor: Any?
+    @ObservationIgnored private var shownShortcut: (trigger: HotKey, registration: HotKeyCenter.Registration)?
 
     private static let accessibilityPane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
 
@@ -168,10 +172,20 @@ final class SettingsModel {
 
     func refresh() {
         chord = layout.name(of: controller.settings.trigger)
+        labelAppearance = controller.settings.labelAppearance
+        shownShortcut = (controller.settings.trigger, controller.triggerRegistration)
         shortcut = HotKeyCenter.status(controller.triggerRegistration, for: controller.settings.trigger)
         loginItem = SMAppService.mainApp.status
         refreshMenuBarIcon()
         send(.refreshed(Self.facts(of: controller)))
+    }
+
+    func settingsApplied() {
+        guard let shownShortcut, shownShortcut.trigger == controller.settings.trigger, shownShortcut.registration == controller.triggerRegistration else {
+            refresh()
+            return
+        }
+        labelAppearance = controller.settings.labelAppearance
     }
 
     /// The 0.5 s watch reads only the grant, and refreshes everything when it changed.
@@ -196,6 +210,22 @@ final class SettingsModel {
             itemMinX: window.frame.minX, itemWidth: window.frame.width,
             notchGap: notchGap, windowVisible: window.occlusionState.contains(.visible)
         )
+    }
+
+    func setLabelAppearance<Value>(_ field: WritableKeyPath<LabelAppearance, Value>, to value: Value) {
+        var settings = SettingsStore.load()
+        settings.labelAppearance[keyPath: field] = value
+        apply(settings)
+    }
+
+    func labelBinding<Value>(_ field: WritableKeyPath<LabelAppearance, Value>) -> Binding<Value> {
+        Binding { self.labelAppearance[keyPath: field] } set: { self.setLabelAppearance(field, to: $0) }
+    }
+
+    func restoreLabelDefaults() {
+        var settings = SettingsStore.load()
+        settings.labelAppearance = .standard
+        apply(settings)
     }
 
     /// On while macOS has the login item, including while it waits for the user's approval.
@@ -251,7 +281,7 @@ final class SettingsModel {
 
     func restoreDefaults() {
         stopRecording()
-        apply(.standard)
+        applyShortcut(UserSettings.standard.trigger)
     }
 
     func toggleRecording() {
@@ -291,7 +321,7 @@ final class SettingsModel {
             triggerError = error.message
         case .success(let trigger):
             stopRecording()
-            apply(UserSettings(trigger: trigger))
+            applyShortcut(trigger)
         }
     }
 
@@ -306,10 +336,17 @@ final class SettingsModel {
         refresh()
     }
 
+    private func applyShortcut(_ trigger: HotKey) {
+        var settings = SettingsStore.load()
+        settings.trigger = trigger
+        apply(settings)
+        diagnostics.report(.shortcutChanged(isStandard: trigger == UserSettings.standard.trigger))
+    }
+
     private func apply(_ settings: UserSettings) {
-        SettingsStore.save(settings)
-        controller.configure(settings)
-        diagnostics.report(.shortcutChanged(isStandard: settings == .standard))
+        let parsed = UserSettings(stored: settings.stored)
+        SettingsStore.save(parsed)
+        controller.configure(parsed)
     }
 
     private func send(_ event: SetupEvent) {
@@ -329,13 +366,32 @@ final class SettingsModel {
 
 struct SettingsView: View {
     @Bindable var model: SettingsModel
+    @State private var page = SettingsPage.general
 
     var body: some View {
+        let showsLabels = model.guide.isComplete && page == .labels
         VStack(spacing: 0) {
-            form
+            if model.guide.isComplete {
+                Picker("Page", selection: $page) {
+                    ForEach(SettingsPage.allCases, id: \.self) { page in
+                        Text(page.title).tag(page)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .padding(.top, 16)
+            }
+            if showsLabels {
+                LabelsPage(model: model)
+            } else {
+                form
+            }
             HStack {
                 Spacer()
-                if model.guide.isComplete {
+                if showsLabels {
+                    Button("Restore Defaults", action: model.restoreLabelDefaults)
+                } else if model.guide.isComplete {
                     Button("Restore Defaults", action: model.restoreDefaults)
                 } else {
                     Button(model.guide.current == nil ? "Done" : "Skip Setup", action: model.finish)
@@ -520,12 +576,257 @@ private struct NextActionRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Next").font(.body.weight(.medium))
-                Text("Press \(model.chord) in any app. Then type the letters on a yellow label to click that item.")
+                Text("Press \(model.chord) in any app. Then type the letters on a label to click that item.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+private enum SettingsPage: CaseIterable {
+    case general
+    case labels
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .labels: "Labels"
+        }
+    }
+}
+
+private struct LabelsPage: View {
+    let model: SettingsModel
+
+    var body: some View {
+        let appearance = model.labelAppearance
+        let palette = BadgePalette(appearance.color)
+        VStack(spacing: 0) {
+            LabelPreview(appearance: appearance)
+                .padding([.horizontal, .top], 20)
+            Form {
+                Section("Text") {
+                    MeasureRow(title: "Size", value: model.labelBinding(\.fontSize), range: LabelAppearance.fontSizes, step: 0.5, unit: "px")
+                    Picker("Font", selection: model.labelBinding(\.font)) {
+                        ForEach(LabelFont.allCases.filter { !$0.isMonospaced }, id: \.self) { font in
+                            Text(font.title).tag(font)
+                        }
+                        Divider()
+                        ForEach(LabelFont.allCases.filter(\.isMonospaced), id: \.self) { font in
+                            Text(font.title).tag(font)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    WeightRow(weight: model.labelBinding(\.fontWeight))
+                    MeasureRow(title: "Letter spacing", value: model.labelBinding(\.letterSpacing), range: LabelAppearance.letterSpacings, step: 0.1, unit: "px")
+                    ColorChoiceRow(title: "Color", choice: model.labelBinding(\.textColor), automatic: palette.text)
+                }
+                Section("Background") {
+                    BackgroundColorRow(color: model.labelBinding(\.color))
+                    MeasureRow(title: "Opacity", value: model.labelBinding(\.backgroundOpacity), range: LabelAppearance.backgroundOpacities, step: 0.01, unit: "%", scale: 100)
+                    MeasureRow(title: "Gradient", value: model.labelBinding(\.gradient), range: LabelAppearance.gradients, step: 0.01, unit: "%", scale: 100)
+                }
+                Section("Shape") {
+                    MeasureRow(title: "Corner radius", value: model.labelBinding(\.cornerRadius), range: LabelAppearance.cornerRadii, step: 0.5, unit: "px")
+                    MeasureRow(title: "Horizontal padding", value: model.labelBinding(\.horizontalPadding), range: LabelAppearance.horizontalPaddings, step: 0.5, unit: "px")
+                    MeasureRow(title: "Vertical padding", value: model.labelBinding(\.verticalPadding), range: LabelAppearance.verticalPaddings, step: 0.5, unit: "px")
+                }
+                Section("Border") {
+                    MeasureRow(title: "Width", value: model.labelBinding(\.borderWidth), range: LabelAppearance.borderWidths, step: 0.25, unit: "px")
+                    ColorChoiceRow(title: "Color", choice: model.labelBinding(\.borderColor), automatic: palette.border)
+                }
+                Section("Shadow") {
+                    MeasureRow(title: "Blur", value: model.labelBinding(\.shadowBlur), range: LabelAppearance.shadowBlurs, step: 0.5, unit: "px")
+                    MeasureRow(title: "Opacity", value: model.labelBinding(\.shadowOpacity), range: LabelAppearance.shadowOpacities, step: 0.01, unit: "%", scale: 100)
+                }
+            }
+            .formStyle(.grouped)
+            .frame(height: 520)
+        }
+    }
+}
+
+private struct MeasureRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let unit: String
+    var scale: Double = 1
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 8) {
+                Slider(value: Binding { value } set: { set(($0 / step).rounded() * step) }, in: range) {
+                    Text(title)
+                }
+                .labelsHidden()
+                .frame(width: 160)
+                TextField(title, value: Binding { value * scale } set: { set($0 / scale) }, format: .number.precision(.fractionLength(0...2)))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 52)
+                Text(unit)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, alignment: .leading)
+            }
+        }
+    }
+
+    private func set(_ newValue: Double) {
+        guard newValue.isFinite else { return }
+        value = min(max(newValue, range.lowerBound), range.upperBound)
+    }
+}
+
+private struct WeightRow: View {
+    @Binding var weight: LabelFontWeight
+
+    private static let weights = LabelFontWeight.allCases
+
+    var body: some View {
+        LabeledContent("Weight") {
+            HStack(spacing: 8) {
+                Slider(value: Binding { Double(Self.weights.firstIndex(of: weight) ?? 0) } set: { select($0) }, in: 0...Double(Self.weights.count - 1), step: 1) {
+                    Text("Weight")
+                }
+                .labelsHidden()
+                .frame(width: 160)
+                Text(weight.title)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 80, alignment: .leading)
+            }
+        }
+    }
+
+    private func select(_ position: Double) {
+        let index = min(max(Int(position.rounded()), 0), Self.weights.count - 1)
+        weight = Self.weights[index]
+    }
+}
+
+private struct ColorChoiceRow: View {
+    let title: String
+    @Binding var choice: SRGBColor?
+    let automatic: SRGBColor
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 10) {
+                Toggle("Automatic", isOn: Binding { choice == nil } set: { choice = $0 ? nil : automatic })
+                    .toggleStyle(.checkbox)
+                ColorPicker(title, selection: Binding { Color(nsColor: NSColor(choice ?? automatic)) } set: { pick($0) }, supportsOpacity: false)
+                    .labelsHidden()
+            }
+        }
+    }
+
+    private func pick(_ color: Color) {
+        guard let picked = SRGBColor(NSColor(color)) else { return }
+        choice = picked.quantized
+    }
+}
+
+private struct BackgroundColorRow: View {
+    @Binding var color: LabelColor
+
+    var body: some View {
+        LabeledContent("Color") {
+            HStack(spacing: 2) {
+                ForEach(LabelColor.presets, id: \.self) { preset in
+                    ColorSwatch(color: preset, isSelected: color == preset) {
+                        color = preset
+                    }
+                }
+                ColorPicker("Custom color", selection: Binding { Color(nsColor: NSColor(BadgePalette(color).fill)) } set: { pick($0) }, supportsOpacity: false)
+                    .labelsHidden()
+                    .help("Custom color")
+                    .padding(.leading, 6)
+            }
+        }
+    }
+
+    private func pick(_ picked: Color) {
+        guard let custom = SRGBColor(NSColor(picked)) else { return }
+        color = .custom(custom.quantized)
+    }
+}
+
+private struct ColorSwatch: View {
+    let color: LabelColor
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let palette = BadgePalette(color)
+        Button(action: action) {
+            Circle()
+                .fill(Color(nsColor: NSColor(palette.fill)))
+                .overlay(Circle().strokeBorder(Color(nsColor: NSColor(palette.border)), lineWidth: 1))
+                .frame(width: 16, height: 16)
+                .padding(3)
+                .overlay(Circle().strokeBorder(isSelected ? Color.primary.opacity(0.7) : .clear, lineWidth: 1.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(color.title)
+        .accessibilityLabel(color.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct LabelPreview: View {
+    let appearance: LabelAppearance
+
+    var body: some View {
+        HStack(spacing: 0) {
+            LabelSamples(appearance: appearance, samples: [("AS", 0), ("DF", 1)])
+                .background(Color(white: 0.95))
+            LabelSamples(appearance: appearance, samples: [("JK", 0), ("L", 0)])
+                .background(Color(white: 0.14))
+        }
+        .frame(height: 84)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        .accessibilityHidden(true)
+    }
+}
+
+private struct LabelSamples: View {
+    let appearance: LabelAppearance
+    let samples: [(text: String, typedCount: Int)]
+
+    var body: some View {
+        GeometryReader { proxy in
+            LabelSamplesCanvas(appearance: appearance, samples: samples, size: proxy.size)
+        }
+    }
+}
+
+private struct LabelSamplesCanvas: NSViewRepresentable {
+    let appearance: LabelAppearance
+    let samples: [(text: String, typedCount: Int)]
+    let size: CGSize
+
+    private static let gap: CGFloat = 10
+
+    func makeNSView(context: Context) -> BadgeCanvas { BadgeCanvas() }
+
+    func updateNSView(_ canvas: BadgeCanvas, context: Context) {
+        let look = BadgeLook(appearance)
+        let sizes = samples.map { look.badgeSize(for: $0.text) }
+        let total = sizes.map(\.width).reduce(0, +) + Self.gap * CGFloat(max(sizes.count - 1, 0))
+        var x = ((size.width - total) / 2).rounded()
+        var badges: [Badge] = []
+        for (sample, badgeSize) in zip(samples, sizes) {
+            badges.append(Badge(text: sample.text, typedCount: sample.typedCount, origin: LocalPoint(x: x, y: ((size.height - badgeSize.height) / 2).rounded())))
+            x += badgeSize.width + Self.gap
+        }
+        canvas.labelAppearance = appearance
+        canvas.badges = badges
     }
 }
 

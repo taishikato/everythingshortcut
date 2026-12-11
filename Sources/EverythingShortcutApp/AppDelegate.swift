@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Scanner.setProcessMessagingTimeout(config.axMessagingTimeout)
 
         let controller = HintController(config: config)
-        controller.onSettingsApplied = { [weak self] in self?.settingsWindow?.refresh() }
+        controller.onSettingsApplied = { [weak self] in self?.settingsWindow?.settingsApplied() }
         // In place of the system prompt, which macOS shows only once anyway.
         controller.onNeedsAccessibility = { [weak self] in self?.openSettings() }
         controller.onSessionEnded = { [diagnostics] in diagnostics.report(.session($0, scan: $1)) }

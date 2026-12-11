@@ -4,6 +4,12 @@ public struct Badge: Hashable, Sendable {
     public let text: String
     public let typedCount: Int
     public let origin: LocalPoint
+
+    public init(text: String, typedCount: Int, origin: LocalPoint) {
+        self.text = text
+        self.typedCount = typedCount
+        self.origin = origin
+    }
 }
 
 /// The badges for one display. The overlay keeps one panel per entry and no others.

@@ -124,7 +124,8 @@ final class HintController {
             let displays = Desktop.displays()
             overlay.render(
                 board.map { BadgeLayout.layout($0, displays: displays) } ?? [],
-                primaryDisplayHeight: displays.primary?.bounds.height ?? 0
+                primaryDisplayHeight: displays.primary?.bounds.height ?? 0,
+                appearance: config.labelAppearance
             )
 
         case .perform(let target):
@@ -140,7 +141,9 @@ final class HintController {
             report(alert)
 
         case .applySettings(let settings):
-            triggerRegistration = hotKey.register(settings.trigger)
+            if settings.trigger != config.trigger || triggerRegistration != .registered {
+                triggerRegistration = hotKey.register(settings.trigger)
+            }
             keys.trigger = settings.trigger
             config = config.applying(settings)
             onSettingsApplied()
@@ -172,7 +175,7 @@ final class HintController {
             onNeedsAccessibility()
         case .secureInputActive:
             NSSound.beep()
-            notice.show("Labels can't open while a password field or Secure Keyboard Entry is on.")
+            notice.show("Labels can't open while a password field or Secure Keyboard Entry is on.", appearance: config.labelAppearance)
         case .noHints, .noMatch, .keyCaptureLost:
             NSSound.beep()
         }

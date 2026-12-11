@@ -146,7 +146,14 @@ struct HintMachineTests {
         #expect(s.send(.keyCaptureLost) == [.render(nil), .captureKeys(false), .alert(.keyCaptureLost), .sessionEnded(.keyCaptureLost(.showing))])
     }
 
-    private let custom = UserSettings(trigger: HotKey(keyCode: 38, modifiers: [.control, .option, .command]))
+    private let largeLabels: LabelAppearance = {
+        var label = LabelAppearance()
+        label.fontSize = 18
+        label.color = .blue
+        return label
+    }()
+
+    private var custom: UserSettings { UserSettings(trigger: HotKey(keyCode: 38, modifiers: [.control, .option, .command]), labelAppearance: largeLabels) }
 
     @Test func configureWhileIdleAppliesAtOnceAndKeepsThePhase() {
         var m = HintMachine<Int>(alphabet: .homeRow)
@@ -187,7 +194,7 @@ struct HintMachineTests {
 
     @Test func onlyTheLastPendingConfigureApplies() {
         var m = showing(3)
-        let other = UserSettings(trigger: .commandShiftSpace)
+        let other = UserSettings(trigger: .commandShiftSpace, labelAppearance: .standard)
         _ = m.send(.configure(other))
         _ = m.send(.configure(custom))
         #expect(m.send(.key(.escape)) == [.render(nil), .captureKeys(false), .sessionEnded(.cancelled(.showing, by: .escape)), .applySettings(custom)])

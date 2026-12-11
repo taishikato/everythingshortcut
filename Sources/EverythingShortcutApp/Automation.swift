@@ -73,7 +73,9 @@ final class AutomationServer {
         guard Modifiers.all.isSuperset(of: Modifiers(rawValue: modifiers)) else { return "unknown modifier bits \(modifiers)" }
         switch HotKey.validated(keyCode: keyCode, modifiers: Modifiers(rawValue: modifiers)) {
         case .success(let trigger):
-            controller.configure(UserSettings(trigger: trigger))
+            var settings = controller.settings
+            settings.trigger = trigger
+            controller.configure(settings)
             return nil
         case .failure(let error):
             return error.message

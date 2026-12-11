@@ -4,22 +4,44 @@ import HintCore
 /// `UserSettings` and the setup flags in `UserDefaults.standard`. Settings reads go through `StoredSettings`,
 /// so a value of the wrong type or out of range falls back per field instead of reaching the app.
 enum SettingsStore {
-    private static let triggerKeyCode = "triggerKeyCode"
-    private static let triggerModifiers = "triggerModifiers"
+    private static var integers: [(key: String, field: WritableKeyPath<StoredSettings, Int?>)] {
+        [("triggerKeyCode", \.triggerKeyCode), ("triggerModifiers", \.triggerModifiers), ("labelFontWeight", \.labelFontWeight)]
+    }
+
+    private static var numbers: [(key: String, field: WritableKeyPath<StoredSettings, Double?>)] {
+        [
+            ("labelFontSize", \.labelFontSize),
+            ("labelLetterSpacing", \.labelLetterSpacing),
+            ("labelBackgroundOpacity", \.labelBackgroundOpacity),
+            ("labelGradient", \.labelGradient),
+            ("labelCornerRadius", \.labelCornerRadius),
+            ("labelHorizontalPadding", \.labelHorizontalPadding),
+            ("labelVerticalPadding", \.labelVerticalPadding),
+            ("labelBorderWidth", \.labelBorderWidth),
+            ("labelShadowBlur", \.labelShadowBlur),
+            ("labelShadowOpacity", \.labelShadowOpacity),
+        ]
+    }
+
+    private static var strings: [(key: String, field: WritableKeyPath<StoredSettings, String?>)] {
+        [("labelFont", \.labelFont), ("labelTextColor", \.labelTextColor), ("labelColor", \.labelColor), ("labelBorderColor", \.labelBorderColor)]
+    }
 
     static func load() -> UserSettings {
         let defaults = UserDefaults.standard
-        return UserSettings(stored: StoredSettings(
-            triggerKeyCode: defaults.object(forKey: triggerKeyCode) as? Int,
-            triggerModifiers: defaults.object(forKey: triggerModifiers) as? Int
-        ))
+        var stored = StoredSettings()
+        for (key, field) in integers { stored[keyPath: field] = defaults.object(forKey: key) as? Int }
+        for (key, field) in numbers { stored[keyPath: field] = defaults.object(forKey: key) as? Double }
+        for (key, field) in strings { stored[keyPath: field] = defaults.object(forKey: key) as? String }
+        return UserSettings(stored: stored)
     }
 
     static func save(_ settings: UserSettings) {
         let defaults = UserDefaults.standard
         let stored = settings.stored
-        defaults.set(stored.triggerKeyCode, forKey: triggerKeyCode)
-        defaults.set(stored.triggerModifiers, forKey: triggerModifiers)
+        for (key, field) in integers { defaults.set(stored[keyPath: field], forKey: key) }
+        for (key, field) in numbers { defaults.set(stored[keyPath: field], forKey: key) }
+        for (key, field) in strings { defaults.set(stored[keyPath: field], forKey: key) }
     }
 
     /// Setup was finished or skipped once. A missing or non-Bool value reads false, so setup shows again.

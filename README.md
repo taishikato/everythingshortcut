@@ -61,7 +61,7 @@ The download is signed with a Developer ID and notarized by Apple.
 | Escape, ⇧⌘Space again, or a mouse click | Closes the labels. |
 
 The app lives in the menu bar as a small "ES" icon and has no Dock icon.
-Its menu opens Settings, where you can change the shortcut and turn on Launch at login.
+Its menu opens Settings, where you can change the shortcut, fine-tune how labels look (size, font, weight, letter spacing, text, background and border colors, opacity, gradient, corner radius, padding, border and shadow), and turn on Launch at login.
 If a crowded menu bar hides the icon behind the notch, open the app again from Applications to get to Settings.
 
 ## What doesn't get a label yet
