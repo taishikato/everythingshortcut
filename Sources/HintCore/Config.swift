@@ -1,8 +1,9 @@
 /// Every tunable decision in one value.
 /// `AppDelegate` builds it once as `HintConfig.standard.applying(SettingsStore.load())` and passes it down.
-/// The user edits only `settings` (the trigger), and the reducer applies a change only while idle.
+/// The user edits only `settings` (the trigger and the label appearance), and the reducer applies a change only while idle.
 public struct HintConfig: Sendable {
     public var trigger: HotKey
+    public var labelAppearance: LabelAppearance
     public var alphabet: Alphabet
     /// Wall-clock budget for one scan across all apps. Apps still traversing at the deadline
     /// return what they have. Worst-case scan time is `scanBudget + axMessagingTimeout`.
@@ -22,6 +23,7 @@ public struct HintConfig: Sendable {
 
     public init(
         trigger: HotKey,
+        labelAppearance: LabelAppearance,
         alphabet: Alphabet,
         scanBudget: Duration,
         axMessagingTimeout: Duration,
@@ -32,6 +34,7 @@ public struct HintConfig: Sendable {
         maxNodesPerApp: Int
     ) {
         self.trigger = trigger
+        self.labelAppearance = labelAppearance
         self.alphabet = alphabet
         self.scanBudget = scanBudget
         self.axMessagingTimeout = axMessagingTimeout
@@ -44,6 +47,7 @@ public struct HintConfig: Sendable {
 
     public static let standard = HintConfig(
         trigger: .commandShiftSpace,
+        labelAppearance: .standard,
         alphabet: .homeRow,
         scanBudget: .milliseconds(300),
         axMessagingTimeout: .milliseconds(150),
