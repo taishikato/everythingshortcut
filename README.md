@@ -1,4 +1,8 @@
-# everythingshortcut
+<p align="center">
+  <img src="assets/app-icon.png" alt="everythingshortcut app icon" width="128" height="128">
+</p>
+
+<h1 align="center">everythingshortcut</h1>
 
 Click anything on your Mac without touching the mouse.
 
