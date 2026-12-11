@@ -1,6 +1,6 @@
 #!/bin/bash
 # Every gate that needs no permission and no signing identity, in one command.
-# CI runs it on every push and pull request, and scripts/release.sh runs it before it builds the download.
+# CI runs it on every push to main and every pull request, and scripts/release.sh runs it before it builds the download.
 #
 # usage: scripts/check.sh    exit 0 when every gate passes
 set -euo pipefail
